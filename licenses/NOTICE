@@ -1,0 +1,9 @@
+Luvarek Terminal © 2026 Essora Project, GPL-3.0-only.
+Independent Qt6 implementation inspired by the user's EssoraTerm 2.0.0 project.
+Original EssoraTerm MIT and prior xterm notices are preserved for provenance;
+the earlier GTK/VTE and xterm code and binaries are not bundled.
+QTermWidget 2.1.0 is bundled and statically linked by default.
+Its complete upstream source and copyright/license files are included under third_party/.
+
+App-owned copyright attribution is published under the Essora Project name at the author’s request.
+Qt dialog translation data is attributed separately in QT-TRANSLATIONS.

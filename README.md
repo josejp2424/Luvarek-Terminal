@@ -1,2 +1,225 @@
-# Luvarek-Terminal
-Independent native C++ / Qt6 terminal emulator based on QTermWidget 6. Uses the user's Qt palette and window manager, without forcing Fusion, GTK, a dark palette or a particular compositor. Can run standalone outside Luvarek.
+# Luvarek Terminal 1.0.4
+
+**LUVAREK Desktop Environment — by Essora Project**
+
+*Freedom to Create. Freedom to Explore.*
+
+Independent native C++17 / Qt6 terminal emulator based on QTermWidget 6.
+Uses the user's Qt palette and window manager, without forcing Fusion, GTK,
+a dark palette or a particular compositor. Can run standalone outside Luvarek.
+
+## Screenshots
+
+![Luvarek Terminal](docs/screenshots/terminal.png)
+
+![Luvarek Terminal — About](docs/screenshots/terminal-about.png)
+
+Actual application captures rendered using Qt's offscreen platform; the
+application also supports native X11/XLibre and Wayland platform plugins.
+
+## Build on Essora GNU/Linux (preferred)
+
+Luvarek Terminal 1.0.4 embeds QTermWidget 2.1.0, its keyboard layouts,
+color schemes and translated search UI. It builds the terminal engine
+with the **same Qt6 SDK** used by the application. There is no need to
+install another Qt or a separate QTermWidget library/data package.
+
+If the Essora SDK is installed under `/opt/essora/qt6`:
+
+    ./build.sh
+
+Or explicitly:
+
+    ./build.sh --qt-prefix /opt/essora/qt6
+
+Both commands create a DEB in `dist/` when running on Debian/Devuan.
+The packager inspects the installed executable's actual runtime libraries
+and looks up their installed Debian package owners (including Essora Qt).
+It now creates a local DEB even when usable manually installed libraries
+have no Debian package owner. Such libraries are listed in
+`/usr/share/doc/luvarek-terminal/local-runtime.txt`; they are not bundled
+or invented as stock Debian package dependencies. The selected Qt runtime
+must be installed on the destination computer. Missing runtime libraries
+are still an error. Use `--strict-deps` for packages intended for release.
+
+The compiler and packaging stages are independent. If the compiler has
+already finished, run either of the following without compiling again:
+
+    ./build.sh --deb-only
+    ./package-deb.sh
+
+The script `package-deb.sh` also works with a compiled older Luvarek source
+tree; the DEB version comes from its actual CMake build.
+For a different existing build directory, use `--build-dir PATH`.
+The script validates the archive and prints its absolute path.
+The package maintainer is Essora Project. For formal Debian archive submissions,
+set `LUVAREK_MAINTAINER_EMAIL` to the official project contact address.
+
+Required tools: C++17 compiler, cmake 3.18+, make, binutils, dpkg-dev
+for packaging, and a complete Qt6 SDK (Qt 6.6 or later, including
+Qt6Config.cmake, headers, moc, uic and rcc). On Devuan, if needed:
+
+    sudo apt install build-essential cmake dpkg-dev
+
+A private Qt SDK must also have its normal platform and graphics development
+dependencies. No lxqt-build-tools, libqtermwidget-dev, qtermwidget-data,
+Qt6LinguistTools or separate system Qt6 is required for the default build.
+libutf8proc is optional; upstream libc width handling is used when it is absent.
+
+An unpackaged private Qt SDK may also be selected. The DEB will list any
+unregistered runtime paths in its local-runtime documentation:
+
+    ./build.sh --qt-prefix /path/to/qt6
+
+For a portable release requiring fully tracked dependencies, use:
+
+    ./build.sh --strict-deps
+
+You can explicitly supply a valid Debian dependency list via
+`LUVAREK_DEB_DEPENDS` if package ownership cannot be inferred but you know
+the correct package names.
+
+If `/opt/essora/qt6` exists but the SDK's CMake configuration is missing,
+the script stops with a precise error instead of silently falling back to
+a different Qt installation. To select the stock Qt explicitly, use
+`--system-qt`.
+
+## Build on Devuan Excalibur / Debian Trixie with system Qt6
+
+    sudo apt install build-essential cmake dpkg-dev qt6-base-dev qt6-wayland
+    ./build.sh --system-qt
+    sudo apt install ./dist/luvarek-terminal_1.0.4_$(dpkg --print-architecture).deb
+
+No root is needed for compilation or .deb creation. The script does not run
+lintian, alter alternatives, install files globally, or require systemd.
+The executable is `luvarek-terminal`; it does not replace EssoraTerm,
+xterm or x-terminal-emulator.
+
+## Other distributions
+
+Install cmake, a C++17 compiler and Qt6 Widgets development files.
+Then run:
+
+    ./build.sh --system-qt --no-deb
+    sudo cmake --install build
+
+Or use CMake directly with any valid installation prefix:
+
+    cmake -S . -B build -DCMAKE_INSTALL_PREFIX=/usr
+    cmake --build build
+    sudo cmake --install build
+
+The bundled QTermWidget source is required because it includes Luvarek's
+unlimited-history and complete-selection improvements. Qt6 itself is still
+independent: any compatible Qt6 SDK, including the system SDK or a private
+Essora Qt6 prefix, can be used. External QTermWidget linking is no longer
+supported.
+
+## Running and testing
+
+    luvarek-terminal
+    luvarek-terminal --working-directory /tmp
+    luvarek-terminal -T "Build console" -hold -e make -j2
+    luvarek-terminal --preferences
+    luvarek-terminal --version
+
+A single executable uses the normal Qt platform selection. Test explicitly
+in an actual X11/XLibre or Wayland session with:
+
+    QT_QPA_PLATFORM=xcb luvarek-terminal
+    QT_QPA_PLATFORM=wayland luvarek-terminal
+
+Qt platform plugins and a running corresponding display server are required.
+On Wayland the compositor controls window placement; the app requests centered
+initial geometry and remembers dimensions, but cannot force absolute position.
+
+`tests/smoke.sh ./build/luvarek-terminal` exercises a real PTY, tabs,
+nested split panes and closing a pane in an isolated config. The test uses the
+offscreen Qt platform by default; run inside each actual desktop for GUI tests.
+
+## Keyboard shortcuts
+
+- Ctrl+Shift+T / W — new / close tab
+- Ctrl+Shift+Q — close pane
+- Ctrl+Shift+H / J — split left/right or top/bottom
+- Ctrl+Shift+C / V / A — copy, paste, select all
+- Ctrl+Shift+F — search
+- Ctrl+Shift+P — preferences
+- Ctrl+Shift+M — toggle quick toolbar buttons (menu remains accessible)
+- Ctrl+PageUp / PageDown — switch tabs
+- Ctrl+Plus / Minus / 0 — zoom
+- F11 — fullscreen
+- Ctrl+click on links — open supported URL in default handler
+
+The menu contains profile selection, clear, search, preferences, About and
+window actions. The terminal also has a context menu. The default profile
+follows the active Qt palette; custom foreground/background and engine-provided
+color schemes are available. Profiles are selected in Preferences or the menu.
+Existing panes keep their profile and update its visual settings when edited.
+A shell change applies to newly started terminals, not running processes.
+
+## Configuration
+
+Settings: `~/.config/luvarek-terminal/settings.conf` (respects XDG_CONFIG_HOME).
+Color schemes generated from Qt palettes are cached under XDG_CACHE_HOME.
+Configuration is independent of EssoraTerm and the rest of Luvarek.
+Shell is selected from profile, $SHELL, account default, or /bin/sh.
+Foreground job detection uses the engine's PTY process information.
+A shell running only background jobs can be closed without a prompt.
+The app doesn't automatically migrate the old GTK preferences: QTermWidget
+and VTE have different cursor/selection color and scrolling capabilities.
+QTermWidget currently handles selection and cursor colors; exact VTE-specific
+overrides, separate scrollbar width, and scroll-on-key behavior are not exposed
+by this application. History, palette, cursor shape/blink, font, scrollbar
+position, visual bell, bold color intensity and scroll on output are supported.
+
+## Unlimited history and clipboard
+
+Each shell pane keeps its scrollback in temporary files under the user cache
+directory (or temporary directory if the cache directory is unavailable).
+There is no configured maximum number of history lines. Previous numeric
+profile limits are ignored, and Preferences displays **Unlimited** instead
+of a maximum-line spin box. History is session-local, not a persistent log:
+closing a pane or explicitly clearing its history removes its scrollback.
+Programs using the alternate terminal screen (such as full-screen editors)
+have their own screen; return to the normal shell to select its scrollback.
+Available filesystem space and the terminal/clipboard platform's addressing
+and memory limits still apply.
+
+Right-click a terminal and choose **Select all** (Ctrl+Shift+A), then **Copy**
+(Ctrl+Shift+C). The selection includes the entire scrollback and current
+screen, not only the visible lines. **Copy all history** performs both actions
+at once. In programs that capture mouse input, use Shift+right-click to open
+the terminal menu. Each pane has its own history and selection.
+
+Run the full-history regression test (including migration from an old 10-line profile):
+
+    tests/history.sh ./build/luvarek-terminal
+    LUVAREK_HISTORY_TEST_LINES=1005000 tests/history.sh ./build/luvarek-terminal
+
+The large test produces and checks every payload line through the real PTY,
+including the first and last marker, via both clipboard paths. The test uses
+temporary directories and the offscreen Qt platform by default.
+
+## Languages
+
+English (default), Spanish, Portuguese, French, German, Italian, Catalan,
+Hungarian, Russian, Arabic, Japanese and Chinese (Simplified).
+The interface follows the system language automatically, including Arabic
+right-to-left layout. Application and bundled search/dialog strings are
+localized, and an embedded Qt dialog catalog covers common controls when
+the chosen Qt SDK has no translation data. The system's native dialog
+toolkit, shell commands and output are outside the emulator's translations.
+
+## License
+
+Application: **GNU GPL version 3 (GPL-3.0-only)**.
+Copyright © 2026 Essora Project. The bundled engine's GPL-2.0-or-later
+terms allow distribution under GPLv3, and its original notices and
+individual compatible licenses remain intact. Native Qt dialog translation
+data is credited in `licenses/QT-TRANSLATIONS` and its editable source is
+under `translations/`.
+Original EssoraTerm notices are preserved in `licenses/`; the old GTK/xterm
+code and old binary packages are not included. QTermWidget is bundled as a private static library by default, with full
+upstream sources and copyright/license notices in third_party/. See
+third_party/QTERMWIDGET-NOTICE.md.
