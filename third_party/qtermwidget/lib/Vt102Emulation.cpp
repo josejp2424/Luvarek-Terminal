@@ -36,6 +36,10 @@
 // Konsole
 #include "KeyboardTranslator.h"
 #include "Screen.h"
+#include <QRegularExpression>
+#include <QByteArray>
+#include <cmath>
+#include <utility>
 
 
 using namespace Konsole;
@@ -67,6 +71,9 @@ void Vt102Emulation::clearEntireScreen()
 void Vt102Emulation::reset()
 {
   resetTokenizer();
+  _graphicString=0;_graphicEscape=_graphicOverflow=false;
+  _graphicPayload.clear();_kittyChunks.clear();_kittyParams.clear();
+  _kittyStored.clear();_kittyStoredBytes=0;_sixelNoScroll=false;
   resetModes();
   resetCharset(0);
   _screen[0]->reset();
@@ -263,8 +270,135 @@ void Vt102Emulation::initTokenizer()
 #define DEL 127
 
 // process an incoming unicode character
+// APC and DCS are separate from the ordinary VT tokenizer. Keep control
+// strings intact across PTY reads; never render their encoded bytes as text.
+bool Vt102Emulation::receiveGraphicChar(wchar_t ch)
+{
+  if(!_graphicString) {
+    if(tokenBufferPos==1 && tokenBuffer[0]==27 && (ch=='P'||ch=='_'||ch=='^')) {
+      _graphicString=char(ch);resetTokenizer();
+    } else if(tokenBufferPos==0 && (ch==0x90||ch==0x9f||ch==0x9e)) {
+      _graphicString=ch==0x90?'P':(ch==0x9f?'_':'^');
+    } else return false;
+    _graphicPayload.clear();_graphicEscape=_graphicOverflow=false;return true;
+  }
+  if(ch==0x18||ch==0x1a) {
+    _graphicString=0;_graphicPayload.clear();_graphicEscape=false;
+    _kittyChunks.clear();_kittyParams.clear();return true;
+  }
+  if(ch==0x9c||(_graphicEscape&&ch=='\\')) {
+    if(!_graphicOverflow)finishGraphic();
+    else {_kittyChunks.clear();_kittyParams.clear();}
+    _graphicString=0;_graphicPayload.clear();_graphicEscape=false;return true;
+  }
+  if(_graphicEscape) {
+    // An unexpected ESC cancels the string and starts an ordinary escape.
+    _graphicString=0;_graphicPayload.clear();_graphicEscape=false;
+    _kittyChunks.clear();_kittyParams.clear();receiveChar(27);receiveChar(ch);return true;
+  }
+  if(ch==27){_graphicEscape=true;return true;}
+  if(ch>=32&&ch<=126) {
+    if(_graphicPayload.size()<MaxGraphicBytes)_graphicPayload.append(char(ch));
+    else _graphicOverflow=true;
+  }
+  return true;
+}
+void Vt102Emulation::reportGraphicSize(int mode)
+{
+  const auto px=_currentScreen->cellPixels();
+  const int rows=_currentScreen->getLines(),cols=_currentScreen->getColumns();
+  QByteArray response;
+  if(mode==14)response=QByteArray("\033[4;")+QByteArray::number(rows*px.height())+";"+QByteArray::number(cols*px.width())+"t";
+  else if(mode==16)response=QByteArray("\033[6;")+QByteArray::number(px.height())+";"+QByteArray::number(px.width())+"t";
+  else response=QByteArray("\033[8;")+QByteArray::number(rows)+";"+QByteArray::number(cols)+"t";
+  sendString(response.constData(),response.size());
+}
+void Vt102Emulation::finishGraphic()
+{
+  if(_graphicString=='_' && _graphicPayload.startsWith('G')) {
+    processKitty(_graphicPayload.mid(1));return;
+  }
+  if(_graphicString!='P')return;
+  const int q=_graphicPayload.indexOf('q');
+  if(q<0||q>32)return;
+  for(int i=0;i<q;++i)if((_graphicPayload[i]<'0'||_graphicPayload[i]>'9')&&_graphicPayload[i]!=';')return;
+  const QImage image=decodeSixel(_graphicPayload.mid(q+1));
+  if(image.isNull())return;
+  const QSize px=_currentScreen->cellPixels();
+  const QSize cells((image.width()+px.width()-1)/px.width(),(image.height()+px.height()-1)/px.height());
+  _currentScreen->placeInlineImage(image,cells,0,_sixelNoScroll?0:2);
+}
+void Vt102Emulation::processKitty(const QByteArray& message)
+{
+  const int semicolon=message.indexOf(';');
+  const QByteArray header=semicolon<0?message:message.left(semicolon);
+  if(header.size()>1024){_kittyChunks.clear();_kittyParams.clear();return;}
+  GraphicParams p;
+  for(const auto& field:header.split(',')) {
+    if(field.isEmpty())continue;
+    const int equal=field.indexOf('=');
+    if(equal!=1||field.size()>80){_kittyChunks.clear();_kittyParams.clear();return;}
+    p.insert(field.left(1),field.mid(2));
+  }
+  const QByteArray data=semicolon<0?QByteArray():message.mid(semicolon+1);
+  if(!_kittyParams.isEmpty()) {
+    if(_kittyChunks.size()+data.size()>MaxGraphicBytes){_kittyChunks.clear();_kittyParams.clear();return;}
+    _kittyChunks+=data;
+    if(p.contains("q"))_kittyParams.insert("q",p.value("q"));
+    if(p.value("m")=="1")return;
+    p=_kittyParams;_kittyParams.clear();
+  } else {
+    _kittyChunks=data;
+    if(p.value("m")=="1"){_kittyParams=p;return;}
+  }
+  const auto encoded=std::exchange(_kittyChunks,QByteArray());
+  const auto action=p.value("a","t");
+  const quint32 id=p.value("i").toUInt();
+  const int quiet=p.value("q","0").toInt();
+  const auto reply=[&](const QByteArray& status){
+    if(!id||quiet==2||(quiet==1&&status=="OK"))return;
+    const QByteArray response=QByteArray("\033_Gi=")+QByteArray::number(id)+";"+status+"\033\\";
+    sendString(response.constData(),response.size());
+  };
+  if(action=="d") {
+    const auto type=p.value("d","a").toLower();
+    if(type=="a"||type=="i") {
+      if(type=="a"){_currentScreen->deleteInlineImages();_kittyStored.clear();_kittyStoredBytes=0;}
+      else if(id){_currentScreen->deleteInlineImages(id);_kittyStoredBytes-=_kittyStored.take(id).sizeInBytes();}
+      reply("OK");
+    } else reply("ENOTSUP:delete mode");
+    return;
+  }
+  // Never accept file paths, temporary files or shared memory from the PTY.
+  // This matters especially when the emulator itself is running as root.
+  if(p.value("t","d")!="d"){reply("ENOTSUP:direct data only");return;}
+  QImage image;
+  if(action=="p")image=_kittyStored.value(id);
+  else if(action=="t"||action=="T"||action=="q")image=decodeKitty(p,encoded);
+  else {reply("ENOTSUP:action");return;}
+  if(image.isNull()){reply("EINVAL:image data");return;}
+  if(action=="q"){reply("OK");return;}
+  if(id && (action=="t"||action=="T")) {
+    if(_kittyStoredBytes+image.sizeInBytes()>32LL*1024*1024||_kittyStored.size()>=128) {
+      _kittyStored.clear();_kittyStoredBytes=0; // bounded retained-image cache
+    }
+    _kittyStoredBytes-=_kittyStored.take(id).sizeInBytes();
+    _kittyStored.insert(id,image);_kittyStoredBytes+=image.sizeInBytes();
+  }
+  if(action=="T"||action=="p") {
+    const auto px=_currentScreen->cellPixels();
+    int c=qBound(0,p.value("c").toInt(),254),r=qBound(0,p.value("r").toInt(),254);
+    if(!c&&!r){c=(image.width()+px.width()-1)/px.width();r=(image.height()+px.height()-1)/px.height();}
+    else if(!c)c=qBound(1,int(std::ceil(double(r)*px.height()*image.width()/image.height()/px.width())),254);
+    else if(!r)r=qBound(1,int(std::ceil(double(c)*px.width()*image.height()/image.width()/px.height())),254);
+    _currentScreen->placeInlineImage(image,QSize(qBound(1,c,254),qBound(1,r,254)),id,p.value("C")=="1"?0:1);
+  }
+  reply("OK");
+}
+
 void Vt102Emulation::receiveChar(wchar_t cc)
 {
+  if(receiveGraphicChar(cc))return;
   if (cc == DEL)
     return; //VT100: ignore.
 
@@ -533,6 +667,11 @@ void Vt102Emulation::processToken(int token, wchar_t p, int q)
     case TY_ESC_DE('8'      ) : _currentScreen->helpAlign            (          ); break;
 
 // resize = \e[8;<row>;<col>t
+    case TY_CSI_PS('t', 14): reportGraphicSize(14);break;
+    case TY_CSI_PS('t', 16): reportGraphicSize(16);break;
+    case TY_CSI_PS('t', 18): reportGraphicSize(18);break;
+    case TY_CSI_PR('h',80): _sixelNoScroll=true;break;
+    case TY_CSI_PR('l',80): _sixelNoScroll=false;break;
     case TY_CSI_PS('t',   8) : setImageSize( p /*lines */, q /* columns */ );
                                emit imageResizeRequest(QSize(q, p));
                                break;
@@ -871,7 +1010,7 @@ void Vt102Emulation::reportTerminalType()
   // VT101:  ^[[?1;0c
   // VT102:  ^[[?6v
   if (getMode(MODE_Ansi))
-    sendString("\033[?1;2c"); // I'm a VT100
+    sendString("\033[?1;2;4c"); // VT-style emulation with SIXEL graphics
   else
     sendString("\033/Z"); // I'm a VT52
 }

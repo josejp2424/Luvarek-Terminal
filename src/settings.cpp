@@ -57,6 +57,10 @@ void Settings::load() {
     showStatus = storage.value("general/status",true).toBool();
     showToolbar = storage.value("general/toolbar",true).toBool();
     confirmClose = storage.value("general/confirmClose",true).toBool();
+    prompt.style=qBound(0,storage.value("prompt/style",0).toInt(),2);
+    prompt.user=storage.value("prompt/user",false).toBool();
+    prompt.host=storage.value("prompt/host",false).toBool();
+    prompt.git=storage.value("prompt/git",false).toBool();
     welcome.enabled=storage.value("welcome/enabled",true).toBool();
     welcome.image=storage.value("welcome/image",true).toBool();
     welcome.path=storage.value("welcome/path").toString();
@@ -68,6 +72,8 @@ void Settings::save() {
     storage.setValue("general/status",showStatus);
     storage.setValue("general/toolbar",showToolbar);
     storage.setValue("general/confirmClose",confirmClose);
+    storage.setValue("prompt/style",prompt.style);
+    storage.setValue("prompt/user",prompt.user);storage.setValue("prompt/host",prompt.host);storage.setValue("prompt/git",prompt.git);
     storage.setValue("welcome/enabled",welcome.enabled);
     storage.setValue("welcome/image",welcome.image);
     storage.setValue("welcome/path",welcome.path);

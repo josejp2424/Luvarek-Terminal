@@ -172,6 +172,7 @@ public:
     int screenLinesCount() override;
 
     void selectAllHistory();
+    void clearSelection();
     void setSelectionStart(int row, int column) override;
     void setSelectionEnd(int row, int column) override;
     void getSelectionStart(int& row, int& column) override;

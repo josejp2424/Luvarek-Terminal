@@ -485,6 +485,7 @@ void Session::updateTerminalSize()
 
     int minLines = -1;
     int minColumns = -1;
+    QSize cellSize;
 
     // minimum number of lines and columns that views require for
     // their size to be taken into consideration ( to avoid problems
@@ -498,6 +499,7 @@ void Session::updateTerminalSize()
         if ( view->isHidden() == false &&
                 view->lines() >= VIEW_LINES_THRESHOLD &&
                 view->columns() >= VIEW_COLUMNS_THRESHOLD ) {
+            cellSize=QSize(view->fontWidth(),view->fontHeight());
             minLines = (minLines == -1) ? view->lines() : qMin( minLines , view->lines() );
             minColumns = (minColumns == -1) ? view->columns() : qMin( minColumns , view->columns() );
         }
@@ -505,8 +507,9 @@ void Session::updateTerminalSize()
 
     // backend emulation must have a _terminal of at least 1 column x 1 line in size
     if ( minLines > 0 && minColumns > 0 ) {
+        _emulation->setCellPixels(cellSize);
         _emulation->setImageSize( minLines , minColumns );
-        _shellProcess->setWindowSize( minLines , minColumns );
+        _shellProcess->setWindowSize( minLines , minColumns,cellSize );
     }
 }
 

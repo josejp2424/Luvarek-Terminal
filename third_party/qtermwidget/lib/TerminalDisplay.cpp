@@ -37,6 +37,7 @@
 #include <QLayout>
 #include <QMessageBox>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPixmap>
 #include <QRegularExpression>
 #include <QScrollBar>
@@ -200,7 +201,7 @@ void TerminalDisplay::setColorTable(const ColorEntry table[])
 */
 
 bool TerminalDisplay::isLineChar(wchar_t c) const {
-    return _drawLineChars && ((c & 0xFF80) == 0x2500);
+    return c==0xe0b0 || c==0xf015 || (_drawLineChars && ((c & 0xFF80) == 0x2500));
 }
 
 bool TerminalDisplay::isLineCharString(const std::wstring& string) const {
@@ -664,6 +665,22 @@ void TerminalDisplay::drawLineCharString(    QPainter& painter, int x, int y, co
 
         for (size_t i=0 ; i < str.length(); i++)
         {
+            if(str[i]==0xe0b0 || str[i]==0xf015) {
+                const qreal xx=x+_fontWidth*i,w=_fontWidth,h=_fontHeight;
+                painter.save();painter.setBrush(currentPen.color());painter.setPen(Qt::NoPen);
+                QPainterPath shape;
+                if(str[i]==0xe0b0) {
+                    shape.moveTo(xx,y);shape.lineTo(xx+w,y+h/2);shape.lineTo(xx,y+h);shape.closeSubpath();
+                } else {
+                    const qreal a=xx+w*.08,b=xx+w*.92,top=y+h*.23,roof=y+h*.48,base=y+h*.79;
+                    shape.moveTo(a,roof);shape.lineTo(xx+w*.5,top);shape.lineTo(b,roof);
+                    shape.lineTo(xx+w*.80,roof);shape.lineTo(xx+w*.80,base);
+                    shape.lineTo(xx+w*.59,base);shape.lineTo(xx+w*.59,y+h*.61);
+                    shape.lineTo(xx+w*.41,y+h*.61);shape.lineTo(xx+w*.41,base);
+                    shape.lineTo(xx+w*.20,base);shape.lineTo(xx+w*.20,roof);shape.closeSubpath();
+                }
+                painter.drawPath(shape);painter.restore();continue;
+            }
             uint8_t code = static_cast<uint8_t>(str[i] & 0xffU);
             if (LineChars[code])
                 drawLineChar(painter, x + (_fontWidth*i), y, _fontWidth, _fontHeight, code);
@@ -1086,6 +1103,8 @@ void TerminalDisplay::updateImage()
   if ( !_screenWindow )
       return;
 
+  const auto revision=_screenWindow->screen()->graphicsRevision();
+  if(revision!=_lastGraphicsRevision){_lastGraphicsRevision=revision;update();}
   // optimization - scroll the existing image where possible and
   // avoid expensive text drawing for parts of the image that
   // can simply be moved up or down
@@ -1453,37 +1472,30 @@ void TerminalDisplay::paintEvent( QPaintEvent* pe )
                    true /* use opacity setting */);
     drawContents(paint, *rect);
   }
-  // The image is painted only over its own blank terminal cells. Tiles move
-  // with screen/history lines and ordinary terminal writes replace them.
+  // Both welcome and protocol images are painted only in their cell tiles.
   if (_screenWindow && _image) {
       const auto* screen = _screenWindow->screen();
-      const auto& image = screen->welcomeImage();
-      const QSize cells = screen->welcomeCells();
-      if (!image.isNull() && cells.width() > 0 && cells.height() > 0) {
-          const QSizeF area(cells.width()*_fontWidth, cells.height()*_fontHeight);
-          QSizeF fitted(image.size());
-          fitted.scale(area, Qt::KeepAspectRatio);
-          const QPointF offset((area.width()-fitted.width())/2, (area.height()-fitted.height())/2);
-          paint.save();
-          paint.setRenderHint(QPainter::SmoothPixmapTransform);
-          paint.setClipRegion(regToDraw);
-          for (int y=0; y<_usedLines; ++y) {
-              for (int x=0; x<_usedColumns; ++x) {
-                  const Character& c = _image[loc(x,y)];
-                  if (!c.welcomeRow || !c.welcomeColumn || c.character != ' ') continue;
-                  const QRect tile(cr.x()+_leftMargin+x*_fontWidth,
-                                   cr.y()+_topMargin+y*_fontHeight, _fontWidth, _fontHeight);
-                  if (!regToDraw.intersects(tile)) continue;
-                  const QPointF origin(tile.x()-(c.welcomeColumn-1)*_fontWidth,
-                                       tile.y()-(c.welcomeRow-1)*_fontHeight);
-                  paint.save();
-                  paint.setClipRect(tile, Qt::IntersectClip);
-                  paint.drawImage(QRectF(origin+offset, fitted), image);
-                  paint.restore();
-              }
-          }
-          paint.restore();
+      paint.save();
+      paint.setRenderHint(QPainter::SmoothPixmapTransform);
+      paint.setClipRegion(regToDraw);
+      for (int y=0; y<_usedLines; ++y) for (int x=0; x<_usedColumns; ++x) {
+          const Character& c = _image[loc(x,y)];
+          if (!c.welcomeRow || !c.welcomeColumn || c.character != ' ') continue;
+          const auto* graphic=c.graphicId?screen->inlineImage(c.graphicId):nullptr;
+          if(c.graphicId&&!graphic)continue;
+          const QImage& image=graphic?graphic->image:screen->welcomeImage();
+          const QSize cells=graphic?graphic->cells:screen->welcomeCells();
+          if(image.isNull()||cells.isEmpty())continue;
+          const QSizeF area(cells.width()*_fontWidth,cells.height()*_fontHeight);
+          QSizeF fitted(image.size()); fitted.scale(area,Qt::KeepAspectRatio);
+          const QPointF offset=graphic?QPointF():QPointF((area.width()-fitted.width())/2,(area.height()-fitted.height())/2);
+          const QRect tile(cr.x()+_leftMargin+x*_fontWidth,cr.y()+_topMargin+y*_fontHeight,_fontWidth,_fontHeight);
+          if(!regToDraw.intersects(tile))continue;
+          const QPointF origin(tile.x()-(c.welcomeColumn-1)*_fontWidth,tile.y()-(c.welcomeRow-1)*_fontHeight);
+          paint.save();paint.setClipRect(tile,Qt::IntersectClip);
+          paint.drawImage(QRectF(origin+offset,fitted),image);paint.restore();
       }
+      paint.restore();
   }
   drawInputMethodPreeditString(paint,preeditRect());
   paintFilters(paint);

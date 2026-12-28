@@ -41,6 +41,9 @@
 #include <QPainterPath>
 #include <QScrollBar>
 #include <QCheckBox>
+#include <QComboBox>
+#include <QTemporaryFile>
+#include <QFile>
 #include <QSpinBox>
 #include <QLineEdit>
 #include <memory>
@@ -145,6 +148,38 @@ QTermWidget* MainWindow::currentTerminal() const {
     if(auto t=activePane.value(page))return t;
     return page->findChild<QTermWidget*>();
 }
+// Opt-in, only for Bash. A private rc file lives for the pane's lifetime;
+// no modification to the user's startup files, and explicit -e commands
+// never go through shell integration.
+static QStringList promptArgs(QTermWidget* term,const QString& executable,const PromptSettings& p,
+                              QProcessEnvironment& env,const QPalette& palette) {
+    if(!p.style || QFileInfo(executable).canonicalFilePath().section('/',-1)!="bash")return {};
+    QFile source(":/luvarek/bashrc");
+    if(!source.open(QIODevice::ReadOnly))return {};
+    auto* rc=new QTemporaryFile(QDir::tempPath()+"/luvarek-prompt-XXXXXX",term);
+    if(!rc->open()){delete rc;return {};}
+    const auto content=source.readAll();
+    if(rc->write(content)!=content.size() || !rc->flush()){delete rc;return {};}
+    rc->close();
+    const auto rgb=[](QColor c){return QString("%1;%2;%3").arg(c.red()).arg(c.green()).arg(c.blue());};
+    const auto contrast=[](QColor c,QColor preferred){
+        auto linear=[](int v){double n=v/255.;return n<=0.04045?n/12.92:std::pow((n+0.055)/1.055,2.4);};
+        auto luminance=[&](QColor color){return 0.2126*linear(color.red())+0.7152*linear(color.green())+0.0722*linear(color.blue());};
+        const auto a=luminance(c),b=luminance(preferred);
+        if((qMax(a,b)+0.05)/(qMin(a,b)+0.05)>=4.5)return preferred;
+        return a>0.179?QColor(Qt::black):QColor(Qt::white);
+    };
+    QColor primary=palette.color(QPalette::Highlight),secondary=palette.color(QPalette::Button);
+    env.insert("LUVAREK_PROMPT_STYLE",p.style==2?"modern":"classic");
+    env.insert("LUVAREK_PROMPT_USER",p.user?"1":"0");
+    env.insert("LUVAREK_PROMPT_HOST",p.host?"1":"0");
+    env.insert("LUVAREK_PROMPT_GIT",p.git?"1":"0");
+    env.insert("LUVAREK_PROMPT_BG1",rgb(primary));
+    env.insert("LUVAREK_PROMPT_FG1",rgb(contrast(primary,palette.color(QPalette::HighlightedText))));
+    env.insert("LUVAREK_PROMPT_BG2",rgb(secondary));
+    env.insert("LUVAREK_PROMPT_FG2",rgb(contrast(secondary,palette.color(QPalette::ButtonText))));
+    return {"--rcfile",rc->fileName(),"-i"};
+}
 QTermWidget* MainWindow::makeTerminal(QWidget* page,const QString& profile,const QString& directory,const QStringList& command,bool hold){
     auto* t=new QTermWidget(0);
     // X11 and Wayland both use the user's Qt platform plugin; no native window IDs.
@@ -160,6 +195,8 @@ QTermWidget* MainWindow::makeTerminal(QWidget* page,const QString& profile,const
     t->setShellProgram(executable);t->setArgs(command.isEmpty()?QStringList():command.mid(1));
     t->setWorkingDirectory(validDir(directory));
     auto env=QProcessEnvironment::systemEnvironment();env.insert("TERM","xterm-256color");env.insert("COLORTERM","truecolor");
+    env.insert("TERM_PROGRAM","Luvarek-Terminal");env.insert("TERM_PROGRAM_VERSION",LUVAREK_VERSION);
+    if(command.isEmpty())t->setArgs(promptArgs(t,executable,settings.prompt,env,palette()));
     t->setEnvironment(env.toStringList());t->setAutoClose(!hold);
     t->setTerminalSizeHint(false);
     applyProfile(t);
@@ -379,6 +416,127 @@ void MainWindow::about(){
     l->addWidget(button,0,Qt::AlignHCenter);d.exec();
 }
 void MainWindow::runSelfTest(){
+    if(qEnvironmentVariableIsSet("LUVAREK_SHOWCASE_CAPTURE")){
+        auto* t=currentTerminal();
+        const QString capture=qEnvironmentVariable("LUVAREK_SHOWCASE_CAPTURE");
+        const QString mode=qEnvironmentVariable("LUVAREK_SHOWCASE_MODE");
+        if(mode=="prompt"){
+            t->sendText("ls\ncd projects/luvarek-terminal\ngit status --short --branch\n");
+        }else if(mode=="sixel"||mode=="kitty"){
+            t->sendText("fastfetch --logo ~/logo.png --logo-type "+mode+
+                " --logo-height 11 --pipe false\n");
+        }else{closing=true;QCoreApplication::exit(15);return;}
+        QTimer::singleShot(4200,this,[this,t,capture,mode]{
+            const bool saved=grab().save(capture);
+            t->selectAllHistory();const auto output=t->selectedText(true);t->clearSelection();
+            bool ok=saved&&output.contains(QChar(0xf015))&&output.contains(QChar(0xe0b0));
+            if(mode=="prompt")ok=ok&&output.contains("main");
+            else {
+                const auto image=t->grab().toImage().convertToFormat(QImage::Format_RGB32);
+                int logoPixels=0;
+                for(int y=0;y<image.height();++y)for(int x=0;x<qMin(250,image.width());++x){
+                    const QColor c(image.pixel(x,y));
+                    if(c.green()>125&&c.red()>80&&c.red()<c.green()&&c.blue()<90)++logoPixels;
+                }
+                ok=ok&&logoPixels>300&&output.contains("Kernel")&&output.contains("Memory");
+                qInfo()<<"Showcase logo pixels"<<logoPixels;
+            }
+            qInfo()<<"Showcase"<<mode<<ok;
+            closing=true;QCoreApplication::exit(ok?0:15);
+        });
+        return;
+    }
+    if(qEnvironmentVariableIsSet("LUVAREK_FASTFETCH_TEST")){
+        auto* t=currentTerminal();
+        QString fixture=qEnvironmentVariable("LUVAREK_FASTFETCH_TEST");
+        fixture.replace("'","'\"'\"'");
+        t->sendText("python3 '"+fixture+"'\n");
+        QTimer::singleShot(3300,this,[this,t]{
+            const auto image=t->grab().toImage().convertToFormat(QImage::Format_RGB32);
+            int hits=0;
+            for(int y=0;y<image.height();++y)for(int x=0;x<image.width();++x){
+                const QColor c(image.pixel(x,y));
+                if(c.red()>190&&c.green()<90&&c.blue()>135)++hits;
+            }
+            const auto capture=qEnvironmentVariable("LUVAREK_FASTFETCH_CAPTURE");
+            if(!capture.isEmpty())grab().save(capture);
+            t->selectAllHistory();const QString text=t->selectedText(true);
+            const bool ok=hits>40&&text.contains("Fastfetch status: 0");
+            qInfo()<<"Fastfetch image pixels"<<hits<<"status"<<ok;
+            closing=true;QCoreApplication::exit(ok?0:13);
+        });
+        return;
+    }
+    if(qEnvironmentVariableIsSet("LUVAREK_GRAPHICS_TEST")){
+        auto* t=currentTerminal();
+        auto pixels=[](QTermWidget* term,QColor wanted){
+            const auto img=term->grab().toImage().convertToFormat(QImage::Format_RGB32);
+            int found=0;
+            for(int y=0;y<img.height();++y){
+                const auto* row=reinterpret_cast<const QRgb*>(img.constScanLine(y));
+                for(int x=0;x<img.width();++x){
+                    const QColor c(row[x]);
+                    if(qAbs(c.red()-wanted.red())<=5&&qAbs(c.green()-wanted.green())<=5&&qAbs(c.blue()-wanted.blue())<=5)++found;
+                }
+            }
+            return found>40;
+        };
+        QString path=qEnvironmentVariable("LUVAREK_GRAPHICS_TEST");
+        path.replace("'","'\"'\"'");
+        t->sendText("python3 '"+path+"'\n");
+        QTimer::singleShot(2400,this,[this,t,pixels]{
+            const bool sixel=pixels(t,QColor(255,0,173));
+            const bool kitty=pixels(t,QColor(0,222,255));
+            const bool compressed=pixels(t,QColor(251,193,17));
+            t->selectAllHistory();const auto text=t->selectedText(true);
+            const bool replies=text.contains("GRAPHICS_QUERY_OK")&&text.contains("FILE_TRANSFER_REJECTED");
+            const bool clean=!text.contains("GRAPHICS_LEAK_MARKER")&&text.contains("AFTER_GRAPHICS");
+            t->clearSelection();
+            const auto* startBar=t->findChild<QScrollBar*>();
+            const int scrollStart=startBar?startBar->value():0;
+            const auto capture=qEnvironmentVariable("LUVAREK_GRAPHICS_CAPTURE");
+            if(!capture.isEmpty()){QCoreApplication::processEvents();grab().save(capture);}
+            t->sendText("yes GRAPHICS_SCROLL | head -n 140\n");
+            QTimer::singleShot(650,this,[this,t,pixels,sixel,kitty,compressed,replies,clean,scrollStart]{
+                const bool scrolled=!pixels(t,QColor(255,0,173));
+                auto* bar=t->findChild<QScrollBar*>();if(bar)bar->setValue(scrollStart);
+                QTimer::singleShot(250,this,[this,t,pixels,sixel,kitty,compressed,replies,clean,scrolled]{
+                    bool restored=pixels(t,QColor(255,0,173))&&pixels(t,QColor(0,222,255));
+                    const bool ok=sixel&&kitty&&compressed&&replies&&clean&&scrolled&&restored;
+                    qInfo()<<"Graphics: SIXEL"<<sixel<<"Kitty PNG"<<kitty<<"zlib RGB"<<compressed
+                           <<"queries/file rejection"<<replies<<"clean stream"<<clean<<"scroll out"<<scrolled<<"scroll back"<<restored;
+                    closing=true;QCoreApplication::exit(ok?0:11);
+                });
+            });
+        });
+        return;
+    }
+    if(qEnvironmentVariableIsSet("LUVAREK_PROMPT_TEST")){
+        auto* t=currentTerminal();
+        const auto capture=qEnvironmentVariable("LUVAREK_PROMPT_CAPTURE");
+        const QImage preview=t->grab().toImage().convertToFormat(QImage::Format_RGB32);
+        const QColor accent=palette().color(QPalette::Highlight);
+        int accentPixels=0;
+        for(int y=0;y<preview.height();++y)for(int x=0;x<preview.width();++x)
+            if(preview.pixel(x,y)==accent.rgb())++accentPixels;
+        if(!capture.isEmpty())grab().save(capture);
+        t->selectAllHistory();const auto first=t->selectedText(true);t->clearSelection();
+        const bool modern=first.contains(QChar(0xe0b0))&&first.contains(QChar(0xf015));
+        const bool startup=first.contains("USER_RC_RAN");
+        const auto expected=qEnvironmentVariable("LUVAREK_PROMPT_TEST");
+        const bool style=expected=="modern"?(modern&&accentPixels>100):!modern;
+        qInfo()<<"Prompt accent pixels:"<<accentPixels;
+        t->sendText("printf 'PROMPT_COMMAND_OK\\n'\n");
+        QTimer::singleShot(300,this,[this,t,style,startup,expected]{
+            t->selectAllHistory();const auto output=t->selectedText(true);
+            const bool command=output.contains("PROMPT_COMMAND_OK");
+            const bool hook=output.count("USER_PROMPT_HOOK")>=2;
+            const bool preserved=expected!="system"||output.contains("MY_OWN_PROMPT");
+            qInfo()<<"Prompt: style"<<style<<"user startup"<<startup<<"command"<<command<<"existing hook"<<hook<<"preserved"<<preserved;
+            closing=true;QCoreApplication::exit(style&&startup&&command&&hook&&preserved?0:12);
+        });
+        return;
+    }
     if(qEnvironmentVariableIsSet("LUVAREK_I18N_TEST")){
         auto*term=currentTerminal();
         const auto* label=term?term->findChild<QLabel*>("findLabel"):nullptr;
@@ -395,7 +553,9 @@ void MainWindow::runSelfTest(){
             {"about",actions["about"]->text()},
             {"welcome",prefTabs?prefTabs->tabText(2):QString()},
             {"welcomeAge",ageField?ageField->text():QString()},
-            {"welcomeAgeLine",ageLine}};
+            {"welcomeAgeLine",ageLine},
+            {"prompt",prefTabs?prefTabs->tabText(3):QString()},
+            {"promptStyle",preferences.findChild<QComboBox*>("promptStyle")->itemText(2)}};
         qInfo().noquote()<<"LUVAREK_I18N"<<QString::fromUtf8(QJsonDocument(audit).toJson(QJsonDocument::Compact));
         closing=true;QCoreApplication::exit(label?0:7);return;
     }

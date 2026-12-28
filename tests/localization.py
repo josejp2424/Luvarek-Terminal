@@ -82,6 +82,7 @@ if len(sys.argv)>1:
             assert result["welcome"]==data["welcome"][lang],(lang,result)
             assert result["welcomeAge"]==age_labels[lang],(lang,result)
             assert result["welcomeAgeLine"].startswith(age_labels[lang]+": "),(lang,result)
+            assert result["prompt"]==data["prompt"][lang] and result["promptStyle"]==data["promptModern"][lang],(lang,result)
             assert result["search"]==expected_search[lang], (lang,result,expected_search[lang])
             assert result["qtCancel"]==qt[lang]["QPlatformTheme"]["Cancel"],(lang,result)
             help_text=subprocess.check_output([binary,"--help"],env=env,encoding="utf-8")

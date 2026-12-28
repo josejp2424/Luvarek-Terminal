@@ -1,1 +1,1 @@
-<RCC><qresource prefix="/luvarek"><file alias="icon.png">icons/hicolor/256x256/apps/luvarek-terminal.png</file><file alias="strings.tsv">../translations/strings.tsv</file><file alias="qt-fallback.json">../translations/qt-fallback.json</file></qresource></RCC>
+<RCC><qresource prefix="/luvarek"><file alias="icon.png">icons/hicolor/256x256/apps/luvarek-terminal.png</file><file alias="strings.tsv">../translations/strings.tsv</file><file alias="qt-fallback.json">../translations/qt-fallback.json</file><file alias="bashrc">shell/bashrc</file></qresource></RCC>

@@ -157,6 +157,7 @@ public:
 
   /** Returns the size of the screen image which the emulation produces */
   QSize imageSize() const;
+  void setCellPixels(QSize size);
 
   /**
    * Returns the total number of lines, including those stored in the history.

@@ -32,6 +32,8 @@
 #include "Character.h"
 #include "History.h"
 #include <QImage>
+#include <QHash>
+#include <QQueue>
 #include <QStringList>
 
 #define MODE_Origin    0
@@ -366,6 +368,15 @@ public:
     bool refreshWelcome(const QImage& image, int imageColumns, int imageRows,
                         const QStringList& information);
     const QImage& welcomeImage() const { return _welcomeImage; }
+    struct InlineImage { QImage image; QSize cells; quint32 protocolId=0; };
+    const InlineImage* inlineImage(quint32 id) const {
+        auto it=_inlineImages.constFind(id);return it==_inlineImages.cend()?nullptr:&it.value();
+    }
+    void placeInlineImage(const QImage&, QSize cells, quint32 protocolId,int cursorMode);
+    void deleteInlineImages(quint32 protocolId=0);
+    quint64 graphicsRevision() const { return _graphicsRevision; }
+    void setCellPixels(QSize size) { if(size.width()>0&&size.height()>0)_cellPixels=size; }
+    QSize cellPixels() const { return _cellPixels; }
     QSize welcomeCells() const { return _welcomeCells; }
 
     // Do composition with last shown character FIXME: Not implemented yet for KDE 4
@@ -646,6 +657,12 @@ private:
     QVector<ImageLine> _welcomeSnapshot;
     QImage _welcomeImage;
     QSize _welcomeCells;
+    QHash<quint32,InlineImage> _inlineImages;
+    QQueue<quint32> _imageOrder;
+    quint32 _nextGraphicId=1;
+    quint64 _graphicsRevision=0;
+    qint64 _inlineBytes=0;
+    QSize _cellPixels{8,16};
     int _scrolledLines;
     QRect _lastScrolledRegion;
 

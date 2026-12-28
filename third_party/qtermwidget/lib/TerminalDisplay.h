@@ -618,6 +618,7 @@ protected:
     //     - Other characters (returns the input character)
     QChar charClass(QChar ch) const;
 
+    quint64 _lastGraphicsRevision=0;
     void clearImage();
 
     void mouseTripleClickEvent(QMouseEvent* ev);

@@ -721,6 +721,8 @@ void QTermWidget::selectAllHistory()
     emit copyAvailable(true);
 }
 
+void QTermWidget::clearSelection(){m_impl->m_terminalDisplay->screenWindow()->clearSelection();}
+
 void QTermWidget::setSelectionStart(int row, int column)
 {
     m_impl->m_terminalDisplay->screenWindow()->screen()->setSelectionStart(column, row, true);

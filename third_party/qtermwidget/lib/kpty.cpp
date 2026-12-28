@@ -683,7 +683,7 @@ bool KPty::tcSetAttr(struct ::termios * ttmode)
     return _tcsetattr(d->masterFd, ttmode) == 0;
 }
 
-bool KPty::setWinSize(int lines, int columns)
+bool KPty::setWinSize(int lines, int columns, int pixelWidth, int pixelHeight)
 {
     Q_D(KPty);
 
@@ -691,6 +691,8 @@ bool KPty::setWinSize(int lines, int columns)
     memset(&winSize, 0, sizeof(winSize));
     winSize.ws_row = (unsigned short)lines;
     winSize.ws_col = (unsigned short)columns;
+    winSize.ws_xpixel = (unsigned short)qBound(0,pixelWidth,65535);
+    winSize.ws_ypixel = (unsigned short)qBound(0,pixelHeight,65535);
     return ioctl(d->masterFd, TIOCSWINSZ, (char *)&winSize) != -1;
 }
 

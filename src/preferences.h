@@ -18,6 +18,9 @@ private:
     QFontComboBox* font; QSpinBox *fontSize,*margin;
     QCheckBox *blink,*bold,*bell,*paste,*output,*status,*toolbar,*confirmClose;
     QLineEdit* shell;
+    QComboBox* promptStyle;
+    QCheckBox *promptUser,*promptHost,*promptGit;
+    void loadPrompt(const PromptSettings&);
     QCheckBox *welcomeEnabled,*welcomeImage,*welcomeField[10];
     QLineEdit* welcomePath;
     QSpinBox* welcomeSize;

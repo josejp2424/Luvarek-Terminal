@@ -29,3 +29,7 @@ from the included TS source files (under qtermwidget/lib/translations).
 The bundled translations are loaded before any external QTermWidget catalogs.
 They can be regenerated with Qt6 lrelease from the corresponding TS files.
 The complete modified upstream source tree is distributed with this source package.
+
+Version 1.0.6 adds the original Essora Project InlineGraphics decoder, protocol
+handling and bounded image registry, cell-size reporting, and native Powerline
+glyph rendering. Existing third-party notices and licenses are retained.

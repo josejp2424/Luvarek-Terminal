@@ -1,4 +1,4 @@
-# Luvarek Terminal 1.0.5
+# Luvarek Terminal 1.0.6
 
 **LUVAREK Desktop Environment — by Essora Project**
 
@@ -10,18 +10,36 @@ a dark palette or a particular compositor. Can run standalone outside Luvarek.
 
 ## Screenshots
 
+**Modern prompt — home icon, directory and Git branch**
+
+![Modern prompt](docs/screenshots/modern-prompt.png)
+
+**Fastfetch — SIXEL**
+
+![Fastfetch SIXEL image](docs/screenshots/fastfetch.png)
+
+**Fastfetch — Kitty graphics with transparency**
+
+![Fastfetch Kitty image](docs/screenshots/fastfetch-kitty.png)
+
+**Split terminals and About**
+
 ![Luvarek Terminal](docs/screenshots/terminal.png)
 
 ![Luvarek Terminal — About](docs/screenshots/terminal-about.png)
 
+**Customizable welcome**
+
 ![Welcome preferences](docs/screenshots/welcome-preferences.png)
 
-Actual application captures rendered using Qt's offscreen platform; the
-application also supports native X11/XLibre and Wayland platform plugins.
+Actual application captures rendered using Qt's offscreen platform. The three
+new screenshots use an isolated dark demo palette and real Bash/Fastfetch
+sessions; the installed application always respects the desktop theme.
+Regenerate them with `python3 tests/showcase.py ./build/luvarek-terminal`.
 
 ## Build on Essora GNU/Linux (preferred)
 
-Luvarek Terminal 1.0.5 embeds QTermWidget 2.1.0, its keyboard layouts,
+Luvarek Terminal 1.0.6 embeds QTermWidget 2.1.0, its keyboard layouts,
 color schemes and translated search UI. It builds the terminal engine
 with the **same Qt6 SDK** used by the application. There is no need to
 install another Qt or a separate QTermWidget library/data package.
@@ -58,14 +76,15 @@ The package maintainer is Essora Project. For formal Debian archive submissions,
 set `LUVAREK_MAINTAINER_EMAIL` to the official project contact address.
 
 Required tools: C++17 compiler, cmake 3.18+, make, binutils, dpkg-dev
-for packaging, and a complete Qt6 SDK (Qt 6.6 or later, including
+for packaging, zlib development files, and a complete Qt6 SDK (Qt 6.6 or later, including
 Qt6Config.cmake, headers, moc, uic and rcc). On Devuan, if needed:
 
-    sudo apt install build-essential cmake dpkg-dev
+    sudo apt install build-essential cmake dpkg-dev zlib1g-dev
 
 A private Qt SDK must also have its normal platform and graphics development
 dependencies. No lxqt-build-tools, libqtermwidget-dev, qtermwidget-data,
 Qt6LinguistTools or separate system Qt6 is required for the default build.
+Zlib development headers are required for compressed Kitty RGB/RGBA transfers.
 libutf8proc is optional; upstream libc width handling is used when it is absent.
 
 An unpackaged private Qt SDK may also be selected. The DEB will list any
@@ -88,9 +107,9 @@ a different Qt installation. To select the stock Qt explicitly, use
 
 ## Build on Devuan Excalibur / Debian Trixie with system Qt6
 
-    sudo apt install build-essential cmake dpkg-dev qt6-base-dev qt6-wayland
+    sudo apt install build-essential cmake dpkg-dev zlib1g-dev qt6-base-dev qt6-wayland
     ./build.sh --system-qt
-    sudo apt install ./dist/luvarek-terminal_1.0.5_$(dpkg --print-architecture).deb
+    sudo apt install ./dist/luvarek-terminal_1.0.6_$(dpkg --print-architecture).deb
 
 No root is needed for compilation or .deb creation. The script does not run
 lintian, alter alternatives, install files globally, or require systemd.
@@ -99,7 +118,7 @@ xterm or x-terminal-emulator.
 
 ## Other distributions
 
-Install cmake, a C++17 compiler and Qt6 Widgets development files.
+Install cmake, a C++17 compiler, zlib development files and Qt6 Widgets development files.
 Then run:
 
     ./build.sh --system-qt --no-deb
@@ -160,6 +179,62 @@ the desktop and the elevation mechanism; this feature grants no privileges.
 
 For diagnostics, `luvarek-terminal --theme-snapshot` prints the resolved Qt
 palette, style, icon theme and font without opening a terminal window.
+
+## Inline graphics and Fastfetch
+
+Luvarek Terminal decodes SIXEL DCS raster graphics and the direct-data subset
+of the Kitty graphics protocol in the bundled terminal engine. Images are
+placed in terminal cells and move with session history; normal text writes
+and erasure replace tiles. No KDE or Kitty installation is required. SIXEL
+and cell/pixel size queries are advertised with normal terminal replies.
+
+Fastfetch can use either protocol (its own image encoder must be available):
+
+    fastfetch --logo /path/to/logo.png --logo-type sixel
+    fastfetch --logo /path/to/logo.png --logo-type kitty
+
+In an existing Fastfetch configuration, explicitly add the type to the logo:
+
+```json
+"logo": {
+    "type": "sixel",
+    "source": "$HOME/.config/fastfetch/png/void.png",
+    "height": 16
+}
+```
+
+Fastfetch versions that select graphics by known emulator names may not
+automatically recognize Luvarek. Use an explicit type rather than relying
+on auto detection. Luvarek identifies itself honestly and does not pretend
+to be another terminal. If needed, pass `--pipe false` to Fastfetch.
+
+The Kitty subset supports PNG, RGB and RGBA, chunked direct transmission,
+zlib-compressed RGB/RGBA, basic transmit/place/query and image-ID deletion.
+File path, temporary-file and shared-memory transfers are intentionally
+rejected, so untrusted programs cannot ask a privileged terminal to open
+local files. Advanced Kitty animation, layering, pixel offsets and placement
+IDs, and the complete DEC SIXEL mode set are not implemented. Graphics are
+bounded to 4096 pixels per dimension, 4 million decoded pixels and 16 MiB
+encoded payload; each screen retains up to 64 MiB or 128 rendered images.
+Evicted graphics may disappear from older scrollback, but unlimited text
+history is unchanged.
+
+## Optional prompt
+
+Preferences → Prompt offers **Keep shell prompt** (default), **Classic** and
+**Modern (Powerline)** for new interactive Bash sessions. Modern provides a
+home icon, native Powerline separators, optional user, host and Git branch,
+and a distinct root segment. The graphics for the home icon and separator
+are drawn by Luvarek, so no Nerd Font, Starship or Powerline dependency is
+required. Colors are taken from the active Qt palette (including GTK3 themes
+when the Qt desktop theme bridge is installed), with contrast checks for text.
+
+Changes apply to new tabs and split panes. Existing sessions keep their current
+shell and prompt. The integration uses a private per-pane Bash rc file that
+sources the ordinary user .bashrc, preserves its PROMPT_COMMAND hooks and
+does not write to the user's shell configuration. Choosing Classic or Modern
+explicitly replaces PS1; keep the default if you prefer an existing Starship
+or custom prompt. Other shells and explicit commands with -e are unaffected.
 
 ## Keyboard shortcuts
 

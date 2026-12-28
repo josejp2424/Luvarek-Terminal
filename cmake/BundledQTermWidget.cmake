@@ -13,14 +13,15 @@ configure_file("${QTW_SOURCE}/qtermwidget_version.h.in"
 set(QTW_SRCS BlockArray ColorScheme Emulation Filter History HistorySearch
     KeyboardTranslator konsole_wcwidth kprocess kpty kptydevice kptyprocess
     Pty qtermwidget Screen ScreenWindow SearchBar Session ShellCommand
-    TerminalCharacterDecoder TerminalDisplay tools Vt102Emulation)
+    TerminalCharacterDecoder TerminalDisplay tools Vt102Emulation InlineGraphics)
 list(TRANSFORM QTW_SRCS PREPEND "${QTW_SOURCE}/")
 list(TRANSFORM QTW_SRCS APPEND ".cpp")
 file(GLOB QTW_HEADERS CONFIGURE_DEPENDS "${QTW_SOURCE}/*.h")
 add_library(luvarek-qtermwidget STATIC ${QTW_SRCS} ${QTW_HEADERS} "${QTW_SOURCE}/SearchBar.ui")
 set_target_properties(luvarek-qtermwidget PROPERTIES
     AUTOMOC ON AUTOUIC ON POSITION_INDEPENDENT_CODE ON)
-target_link_libraries(luvarek-qtermwidget PUBLIC Qt6::Widgets)
+find_package(ZLIB REQUIRED)
+target_link_libraries(luvarek-qtermwidget PUBLIC Qt6::Widgets PRIVATE ZLIB::ZLIB)
 target_compile_definitions(luvarek-qtermwidget PRIVATE
     HAVE_POSIX_OPENPT HAVE_SYS_TIME_H _FILE_OFFSET_BITS=64
     KB_LAYOUT_DIR=":/luvarek-engine/kb-layouts"

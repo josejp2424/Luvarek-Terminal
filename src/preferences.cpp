@@ -110,6 +110,18 @@ Preferences::Preferences(Settings& s,QWidget* parent) : QDialog(parent), setting
     });
     connect(defaultImage,&QPushButton::clicked,this,[this]{welcomePath->clear();updateWelcome();});
     loadWelcome(s.welcome);
+    auto* prompt=page("prompt");
+    promptStyle=new QComboBox(this);promptStyle->setObjectName("promptStyle");
+    promptStyle->addItems({trL("promptSystem"),trL("promptClassic"),trL("promptModern")});
+    prompt->addRow(trL("promptStyle"),promptStyle);
+    promptUser=new QCheckBox(trL("promptUser"),this);promptUser->setObjectName("promptUser");prompt->addRow(promptUser);
+    promptHost=new QCheckBox(trL("welcomeHost"),this);promptHost->setObjectName("promptHost");prompt->addRow(promptHost);
+    promptGit=new QCheckBox(trL("promptGit"),this);promptGit->setObjectName("promptGit");prompt->addRow(promptGit);
+    auto* promptHint=new QLabel(trL("promptHint"),this);promptHint->setWordWrap(true);prompt->addRow(promptHint);
+    connect(promptStyle,&QComboBox::currentIndexChanged,this,[this](int index){
+        promptUser->setEnabled(index!=0);promptHost->setEnabled(index!=0);promptGit->setEnabled(index!=0);
+    });
+    loadPrompt(s.prompt);
     auto* window=page("window");
     status=new QCheckBox(trL("showStatus"),this);status->setChecked(s.showStatus);window->addRow(status);
     toolbar=new QCheckBox(trL("showToolbar"),this);toolbar->setChecked(s.showToolbar);window->addRow(toolbar);
@@ -139,8 +151,9 @@ Preferences::Preferences(Settings& s,QWidget* parent) : QDialog(parent), setting
         if(profiles.size()<=1)return;
         profiles.remove(editing);fillProfiles(profiles.firstKey());
     });
-    connect(reset,&QPushButton::clicked,this,[this,tabs,welcome]{
+    connect(reset,&QPushButton::clicked,this,[this,tabs,welcome,prompt]{
         if(tabs->currentWidget()==welcome->parentWidget())loadWelcome(WelcomeSettings());
+        else if(tabs->currentWidget()==prompt->parentWidget())loadPrompt(PromptSettings());
         else {profiles[editing]=Profile();loadProfile(editing);}
     });
     connect(colors,&QComboBox::currentIndexChanged,this,[this]{updateButtons();});
@@ -205,8 +218,14 @@ void Preferences::updateWelcome() {
     welcomePreview->setPixmap(active?QPixmap::fromImage(img.scaled(70,70,Qt::KeepAspectRatio,Qt::SmoothTransformation)):QPixmap());
     welcomePreview->setToolTip(missing?trL("welcomeInvalidImage"):QString());
 }
+void Preferences::loadPrompt(const PromptSettings& p){
+    promptStyle->setCurrentIndex(p.style);promptUser->setChecked(p.user);
+    promptHost->setChecked(p.host);promptGit->setChecked(p.git);
+    promptUser->setEnabled(p.style!=0);promptHost->setEnabled(p.style!=0);promptGit->setEnabled(p.style!=0);
+}
 void Preferences::accept(){
     if(!storeProfile())return;
+    settings.prompt={promptStyle->currentIndex(),promptUser->isChecked(),promptHost->isChecked(),promptGit->isChecked()};
     settings.profiles=profiles;settings.current=editing;settings.showStatus=status->isChecked();
     settings.showToolbar=toolbar->isChecked();settings.confirmClose=confirmClose->isChecked();settings.welcome=collectWelcome();settings.save();
     QDialog::accept();

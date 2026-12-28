@@ -273,15 +273,15 @@ class CharacterFormat
 {
 public:
   bool equalsFormat(const CharacterFormat &other) const {
-    return other.rendition==rendition && other.welcomeRow==welcomeRow && other.welcomeColumn==welcomeColumn && other.fgColor==fgColor && other.bgColor==bgColor;
+    return other.rendition==rendition && other.welcomeRow==welcomeRow && other.welcomeColumn==welcomeColumn && other.graphicId==graphicId && other.fgColor==fgColor && other.bgColor==bgColor;
   }
 
   bool equalsFormat(const Character &c) const {
-    return c.rendition==rendition && c.welcomeRow==welcomeRow && c.welcomeColumn==welcomeColumn && c.foregroundColor==fgColor && c.backgroundColor==bgColor;
+    return c.rendition==rendition && c.welcomeRow==welcomeRow && c.welcomeColumn==welcomeColumn && c.graphicId==graphicId && c.foregroundColor==fgColor && c.backgroundColor==bgColor;
   }
 
   void setFormat(const Character& c) {
-    rendition=c.rendition; welcomeRow=c.welcomeRow; welcomeColumn=c.welcomeColumn;
+    rendition=c.rendition; welcomeRow=c.welcomeRow; welcomeColumn=c.welcomeColumn; graphicId=c.graphicId;
     fgColor=c.foregroundColor;
     bgColor=c.backgroundColor;
   }
@@ -289,6 +289,7 @@ public:
   CharacterColor fgColor, bgColor;
   quint16 startPos;
   quint8 rendition, welcomeRow, welcomeColumn;
+  quint32 graphicId;
 };
 
 class CompactHistoryBlock

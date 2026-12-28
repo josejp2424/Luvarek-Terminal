@@ -78,13 +78,24 @@ int main(int argc,char**argv) {
     }
     if(loaded)app.installTranslator(&qt);
     app.setLayoutDirection(locale.textDirection());
+    const bool showcase=opt.selfTest && qEnvironmentVariableIsSet("LUVAREK_SHOWCASE_CAPTURE");
+    if(showcase){
+        // Documentation capture only. Normal launches always retain the desktop palette.
+        QPalette p=app.palette();
+        p.setColor(QPalette::Window,QColor("#343d47"));p.setColor(QPalette::WindowText,QColor("#e7ecee"));
+        p.setColor(QPalette::Base,QColor("#252b35"));p.setColor(QPalette::AlternateBase,QColor("#303944"));
+        p.setColor(QPalette::Text,QColor("#e7ecee"));p.setColor(QPalette::Button,QColor("#465766"));
+        p.setColor(QPalette::ButtonText,QColor("#e7ecee"));p.setColor(QPalette::Highlight,QColor("#779d91"));
+        p.setColor(QPalette::HighlightedText,QColor("#182423"));p.setColor(QPalette::Mid,QColor("#3e4b56"));
+        app.setPalette(p);
+    }
     if(opt.selfTest){
-        if(!qEnvironmentVariableIsSet("LUVAREK_WELCOME_TEST"))opt.command={"/bin/sh"};
+        if(!showcase && !qEnvironmentVariableIsSet("LUVAREK_WELCOME_TEST") && !qEnvironmentVariableIsSet("LUVAREK_PROMPT_TEST"))opt.command={"/bin/sh"};
         opt.directory=QDir::homePath();opt.hold=false;
         const QString demo=qEnvironmentVariable("LUVAREK_CAPTURE_WORKDIR");
         if(!demo.isEmpty()&&QFileInfo(demo).isDir())opt.directory=demo;
     }
-    MainWindow window(opt);window.show();window.initialSession();
+    MainWindow window(opt);if(showcase)window.resize(900,490);window.show();window.initialSession();
     if(opt.selfTest)QTimer::singleShot(350,&window,&MainWindow::runSelfTest);
     return app.exec();
 }

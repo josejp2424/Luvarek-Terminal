@@ -19,6 +19,7 @@
 
 int konsole_wcwidth(wchar_t ucs)
 {
+    if(ucs==0xe0b0 || ucs==0xf015)return 1;
 #ifdef HAVE_UTF8PROC
     utf8proc_category_t cat = utf8proc_category( ucs );
     if (cat == UTF8PROC_CATEGORY_CO) {

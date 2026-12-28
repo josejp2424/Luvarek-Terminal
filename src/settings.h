@@ -18,6 +18,10 @@ struct Profile {
     bool blink = true, bold = true, bell = false, confirmPaste = true, scrollOnKey = true, scrollOnOutput = false;
     Profile();
 };
+struct PromptSettings {
+    int style=0; // 0 system (unchanged), 1 classic, 2 modern
+    bool user=false, host=false, git=false;
+};
 class Settings {
 public:
     Settings();
@@ -27,6 +31,7 @@ public:
     bool showStatus = true, showToolbar = true;
     bool confirmClose = true;
     WelcomeSettings welcome;
+    PromptSettings prompt;
     void load();
     void save();
     const Profile &active() const;

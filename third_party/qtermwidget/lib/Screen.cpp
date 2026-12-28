@@ -714,6 +714,7 @@ void Screen::displayCharacter(wchar_t c)
     currentChar.backgroundColor = effectiveBackground;
     currentChar.rendition = effectiveRendition;
     currentChar.welcomeRow = currentChar.welcomeColumn = 0;
+    currentChar.graphicId=0;
 
     lastDrawnChar = c;
 
@@ -732,10 +733,70 @@ void Screen::displayCharacter(wchar_t c)
         ch.backgroundColor = effectiveBackground;
         ch.rendition = effectiveRendition;
         ch.welcomeRow = ch.welcomeColumn = 0;
+        ch.graphicId=0;
 
         w--;
     }
     cuX = newCursorX;
+}
+
+// Associate image tiles with cells, so text/history scrolling and normal
+// erasure work without a QWidget overlay. Bounded image cache; text is not capped.
+void Screen::placeInlineImage(const QImage& image,QSize cells,quint32 protocolId,int cursorMode)
+{
+    if(image.isNull()||columns<1||lines<1)return;
+    const int x=qBound(0,cuX,columns-1);
+    const int w=qMin(qMin(cells.width(),columns-x),254);
+    const int h=qMin(qMin(cells.height(),lines),254);
+    if(w<=0||h<=0)return;
+    int y=cuY;
+    // Reserve vertical space on the normal scrolling screen. A request to
+    // preserve the cursor clips instead of scrolling.
+    if(cursorMode && y+h>lines && _bottomMargin==lines-1 && _topMargin==0) {
+        const int overflow=y+h-lines;
+        cuY=lines-1;
+        for(int i=0;i<overflow;++i)index();
+        y-=overflow;cuY=y;
+    }
+    const qint64 maxBytes=64LL*1024*1024;
+    const qint64 bytes=image.sizeInBytes();
+    if(bytes>maxBytes)return;
+    while(!_imageOrder.isEmpty() && (_inlineBytes+bytes>maxBytes || _inlineImages.size()>=128)) {
+        auto old=_inlineImages.take(_imageOrder.dequeue());
+        _inlineBytes-=old.image.sizeInBytes();
+    }
+    if(!_nextGraphicId)return; // never reuse an ID still present in history
+    const quint32 id=_nextGraphicId++;
+    _inlineImages.insert(id,{image,cells,protocolId});
+    _imageOrder.enqueue(id);_inlineBytes+=bytes;++_graphicsRevision;
+    invalidateWelcomeAtRow(y);
+    for(int row=0;row<h&&y+row<lines;++row) {
+        auto& line=screenLines[y+row];
+        if(line.size()<x+w)line.resize(x+w);
+        checkSelection(loc(x,y+row),loc(x+w-1,y+row));
+        for(int col=0;col<w;++col) {
+            Character c;
+            c.backgroundColor=effectiveBackground;
+            c.graphicId=id;c.welcomeRow=quint8(row+1);c.welcomeColumn=quint8(col+1);
+            line[x+col]=c;
+        }
+    }
+    if(cursorMode==1){cuY=qMin(lines-1,y+h-1);cuX=qMin(columns,x+w);}
+    else if(cursorMode==2){cuY=qMin(lines-1,y+h-1);cuX=x;}
+}
+void Screen::deleteInlineImages(quint32 protocolId)
+{
+    if(!protocolId) {
+        _inlineImages.clear();_imageOrder.clear();_inlineBytes=0;
+    } else {
+        for(auto it=_inlineImages.begin();it!=_inlineImages.end();) {
+            if(it.value().protocolId==protocolId){
+                _inlineBytes-=it.value().image.sizeInBytes();_imageOrder.removeAll(it.key());
+                it=_inlineImages.erase(it);
+            } else ++it;
+        }
+    }
+    ++_graphicsRevision;
 }
 
 // Generate terminal cells without touching cursor, shell state, selection or history.

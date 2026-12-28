@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.6 — Inline graphics and optional modern prompt
+
+- Added SIXEL graphics and a bounded direct-data Kitty graphics subset, including PNG, RGB/RGBA, chunks and zlib compression.
+- Added capability and pixel-size responses, cell-based image placement, history scrolling and safe rejection of terminal-requested local file transfers.
+- Added optional classic and Powerline-style Bash prompts using the native Qt palette, drawn home icon and separators, user, host and Git branch; preserve user startup files and hooks.
+- Added all 12 translations, graphics and prompt regressions, and actual Fastfetch integration tests.
+
 ## 1.0.5 — Customizable welcome and native theme integration
 
 - Added native startup image and system information for new interactive tabs and split panes.

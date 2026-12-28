@@ -359,6 +359,9 @@ void Emulation::setImageSize(int lines, int columns)
   bufferedUpdate();
 }
 
+void Emulation::setCellPixels(QSize size) {
+  _screen[0]->setCellPixels(size);_screen[1]->setCellPixels(size);
+}
 QSize Emulation::imageSize() const
 {
   return {_currentScreen->getColumns(), _currentScreen->getLines()};

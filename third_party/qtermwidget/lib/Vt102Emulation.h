@@ -22,6 +22,7 @@
 
 #ifndef VT102EMULATION_H
 #define VT102EMULATION_H
+#include "InlineGraphics.h"
 
 // Standard Library
 #include <cstdio>
@@ -153,6 +154,17 @@ private:
   void reportDecodingError();
 
   void processToken(int code, wchar_t p, int q);
+  bool receiveGraphicChar(wchar_t ch);
+  void finishGraphic();
+  void processKitty(const QByteArray&);
+  void reportGraphicSize(int mode);
+  char _graphicString=0;
+  bool _graphicEscape=false,_graphicOverflow=false;
+  QByteArray _graphicPayload,_kittyChunks;
+  GraphicParams _kittyParams;
+  QHash<quint32,QImage> _kittyStored;
+  qint64 _kittyStoredBytes=0;
+  bool _sixelNoScroll=false;
   void processWindowAttributeChange();
   void requestWindowAttribute(int);
 

@@ -66,7 +66,7 @@ else
     echo "Using system Qt6 SDK."
 fi
 set -- "$@" -DLUVAREK_USE_SYSTEM_QTERMWIDGET=OFF
-echo "Building bundled QTermWidget 2.1.0 (Luvarek history improvements) with the selected Qt6."
+echo "Building bundled QTermWidget 2.1.0 (Luvarek history and graphics improvements) with the selected Qt6."
 if [ -n "$PREFIX_SEARCH" ]; then set -- "$@" "-DCMAKE_PREFIX_PATH=$PREFIX_SEARCH"; fi
 if [ -n "$LIB_SEARCH" ]; then
     RPATH=$(printf '%s' "$LIB_SEARCH" | tr : ';')

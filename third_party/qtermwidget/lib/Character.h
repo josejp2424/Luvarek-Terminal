@@ -73,7 +73,7 @@ public:
             CharacterColor  _f = CharacterColor(COLOR_SPACE_DEFAULT,DEFAULT_FORE_COLOR),
             CharacterColor  _b = CharacterColor(COLOR_SPACE_DEFAULT,DEFAULT_BACK_COLOR),
             quint8  _r = DEFAULT_RENDITION)
-       : character(_c), rendition(_r), welcomeRow(0), welcomeColumn(0), foregroundColor(_f), backgroundColor(_b) {}
+       : character(_c), rendition(_r), welcomeRow(0), welcomeColumn(0), graphicId(0), foregroundColor(_f), backgroundColor(_b) {}
 
   union
   {
@@ -93,6 +93,7 @@ public:
   quint8  rendition;
   // Luvarek startup image tile coordinates (0 = ordinary text cell).
   quint8 welcomeRow, welcomeColumn;
+  quint32 graphicId; // 0: welcome image or ordinary text, otherwise inline image tile
 
   /** The foreground color used to draw this character. */
   CharacterColor  foregroundColor;
@@ -132,7 +133,7 @@ inline bool operator == (const Character& a, const Character& b)
 {
   return a.character == b.character &&
          a.rendition == b.rendition &&
-         a.welcomeRow == b.welcomeRow && a.welcomeColumn == b.welcomeColumn &&
+         a.welcomeRow == b.welcomeRow && a.welcomeColumn == b.welcomeColumn && a.graphicId == b.graphicId &&
          a.foregroundColor == b.foregroundColor &&
          a.backgroundColor == b.backgroundColor;
 }
@@ -141,7 +142,7 @@ inline bool operator != (const Character& a, const Character& b)
 {
   return    a.character != b.character ||
             a.rendition != b.rendition ||
-            a.welcomeRow != b.welcomeRow || a.welcomeColumn != b.welcomeColumn ||
+            a.welcomeRow != b.welcomeRow || a.welcomeColumn != b.welcomeColumn || a.graphicId != b.graphicId ||
             a.foregroundColor != b.foregroundColor ||
             a.backgroundColor != b.backgroundColor;
 }
@@ -159,7 +160,7 @@ inline bool Character::equalsFormat(const Character& other) const
   return
     backgroundColor==other.backgroundColor &&
     foregroundColor==other.foregroundColor &&
-    rendition==other.rendition && welcomeRow==other.welcomeRow && welcomeColumn==other.welcomeColumn;
+    rendition==other.rendition && welcomeRow==other.welcomeRow && welcomeColumn==other.welcomeColumn && graphicId==other.graphicId;
 }
 
 inline ColorEntry::FontWeight Character::fontWeight(const ColorEntry* base) const
