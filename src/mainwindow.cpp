@@ -39,6 +39,10 @@
 #include <QLocale>
 #include <QPainter>
 #include <QPainterPath>
+#include <QScrollBar>
+#include <QCheckBox>
+#include <QSpinBox>
+#include <QLineEdit>
 #include <memory>
 #include <cmath>
 
@@ -152,7 +156,7 @@ QTermWidget* MainWindow::makeTerminal(QWidget* page,const QString& profile,const
     if(!command.isEmpty() && !executable.contains('/')) {
         auto found=QStandardPaths::findExecutable(executable);if(!found.isEmpty())executable=found;
     }
-    programFor[t]=QFileInfo(executable).fileName();
+    programFor[t]=executable;
     t->setShellProgram(executable);t->setArgs(command.isEmpty()?QStringList():command.mid(1));
     t->setWorkingDirectory(validDir(directory));
     auto env=QProcessEnvironment::systemEnvironment();env.insert("TERM","xterm-256color");env.insert("COLORTERM","truecolor");
@@ -177,6 +181,48 @@ QTermWidget* MainWindow::makeTerminal(QWidget* page,const QString& profile,const
     connect(t,&QTermWidget::terminalContextMenuRequested,this,[this,t](const QPoint& pos){contextMenu(t,pos);});
     return t;
 }
+static QImage currentWelcomeImage(const WelcomeSettings& welcome) {
+    if(!welcome.enabled || !welcome.image)return {};
+    QImage img=readWelcomeImage(welcome.path,welcome.size);
+    if(img.isNull())img=readWelcomeImage({},welcome.size);
+    return img;
+}
+void MainWindow::insertWelcome(QTermWidget* t) {
+    if(!settings.welcome.enabled)return;
+    t->insertWelcome(currentWelcomeImage(settings.welcome),
+                     welcomeInformation(settings.welcome,programFor.value(t),t->screen()));
+}
+bool MainWindow::refreshWelcomes(bool offerNewTab) {
+    // No shell input, clear, process restart, or screen/history relocation.
+    // Every still-intact welcome is updated; older output is immutable.
+    invalidateWelcomeInformationCache();
+    const auto& w=settings.welcome;
+    const QImage img=currentWelcomeImage(w);
+    QPointer<QTermWidget> active=currentTerminal();
+    bool activeUpdated=!active, skipped=false;
+    for(auto* t:profileFor.keys()) {
+        if(ended.contains(t) || commands.contains(t))continue;
+        const QStringList info=w.enabled?welcomeInformation(w,programFor.value(t),t->screen()):QStringList();
+        const bool updated=t->refreshWelcome(img,info);
+        if(t==active)activeUpdated=updated;
+        if(!updated)skipped=true;
+    }
+    const bool visibleWelcome=w.enabled && (!img.isNull() || (w.fields&0x3ff));
+    if(offerNewTab && visibleWelcome && active && !activeUpdated) {
+        // The requested block may be larger than its original space, may be
+        // in history, or the user may be running a full-screen program.
+        QMessageBox box(QMessageBox::Question,trL("welcome"),trL("welcomeRefreshNewTab"),
+                        QMessageBox::NoButton,this);
+        auto* open=box.addButton(trL("newTab"),QMessageBox::AcceptRole);
+        box.addButton(trL("cancel"),QMessageBox::RejectRole);
+        box.exec();
+        if(box.clickedButton()==open && active && profileFor.contains(active))
+            newTab(profileFor.value(active),active->workingDirectory());
+    } else if(offerNewTab && skipped) {
+        statusBar()->showMessage(trL("welcomeRefreshPreserved"),6000);
+    }
+    return activeUpdated;
+}
 void MainWindow::newTab(const QString& prof,const QString& dir,const QStringList& cmd,bool hold){
     const QString cwd=dir.isEmpty()?(currentTerminal()?currentTerminal()->workingDirectory():QDir::currentPath()):dir;
     const QString profile=prof.isEmpty()?settings.current:prof;
@@ -184,6 +230,7 @@ void MainWindow::newTab(const QString& prof,const QString& dir,const QStringList
     auto* root=new QSplitter(Qt::Horizontal,page);root->setChildrenCollapsible(false);layout->addWidget(root);
     auto* t=makeTerminal(page,profile,cwd,cmd,hold);root->addWidget(t);activePane[page]=t;
     const int i=tabs->addTab(page,trL("terminal"));tabs->setCurrentIndex(i);
+    if(cmd.isEmpty()) insertWelcome(t);
     t->startShellProgram();t->setFocus();updateTab(t);updateStatus();
 }
 void MainWindow::split(Qt::Orientation orientation){
@@ -196,7 +243,9 @@ void MainWindow::split(Qt::Orientation orientation){
         sub->addWidget(t);sub->addWidget(next);parent=sub;
     }
     QList<int> sizes;for(int i=0;i<parent->count();++i)sizes<<100;parent->setSizes(sizes);
-    activePane[page]=next;next->startShellProgram();next->setFocus();updateTab(next);updateStatus();
+    activePane[page]=next;
+    insertWelcome(next);
+    next->startShellProgram();next->setFocus();updateTab(next);updateStatus();
 }
 bool MainWindow::confirm(const QList<QTermWidget*>& terms){
     if(!settings.confirmClose)return true;
@@ -257,7 +306,7 @@ void MainWindow::updateStatus(){
         const QString display=d==home?QStringLiteral("~"):(d.startsWith(home+"/")?QStringLiteral("~")+d.mid(home.size()):d);
         directoryLabel->setText(QFontMetrics(directoryLabel->font()).elidedText(display,Qt::ElideMiddle,qMax(90,width()-245)));
         directoryLabel->setToolTip(d);
-        detailsLabel->setText(QString("%1 × %2  ·  UTF-8  ·  %3").arg(t->screenColumnsCount()).arg(t->screenLinesCount()).arg(programFor.value(t)));
+        detailsLabel->setText(QString("%1 × %2  ·  UTF-8  ·  %3").arg(t->screenColumnsCount()).arg(t->screenLinesCount()).arg(QFileInfo(programFor.value(t)).fileName()));
     }else{directoryLabel->clear();detailsLabel->clear();}
 }
 void MainWindow::applyProfile(QTermWidget*t){
@@ -278,9 +327,14 @@ void MainWindow::applyAll(){
     actions["showToolbar"]->setChecked(settings.showToolbar);
 }
 void MainWindow::openPreferences(){
+    const auto before=settings.welcome;
     Preferences dlg(settings,this);if(dlg.exec()==QDialog::Accepted){
         // Existing terminals using the previous default profile retain their own profile unless removed.
         applyAll();updateStatus();
+        const auto* pages=dlg.findChild<QTabWidget*>();
+        const auto& after=settings.welcome;
+        if(before!=after || (pages && pages->currentIndex()==2))
+            refreshWelcomes(true);
         if(settings.storage.status()!=QSettings::NoError)QMessageBox::warning(this,trL("preferences"),trL("saveError"));
     }
 }
@@ -329,13 +383,147 @@ void MainWindow::runSelfTest(){
         auto*term=currentTerminal();
         const auto* label=term?term->findChild<QLabel*>("findLabel"):nullptr;
         QtDialogTranslator fallback;
+        Preferences preferences(settings,this);
+        const auto* prefTabs=preferences.findChild<QTabWidget*>();
+        const auto* ageField=preferences.findChild<QCheckBox*>("welcomeField9");
+        WelcomeSettings ageOnly;ageOnly.fields=512;
+        const auto ageLine=welcomeInformation(ageOnly,QString(),screen()).value(0);
         QJsonObject audit{{"locale",QLocale::system().name()},
             {"copy",actions["copy"]->text()},{"profile",profileDisplayName("Default")},
             {"search",label?label->text():QString()},
             {"qtCancel",fallback.translate("QPlatformTheme","Cancel")},
-            {"about",actions["about"]->text()}};
+            {"about",actions["about"]->text()},
+            {"welcome",prefTabs?prefTabs->tabText(2):QString()},
+            {"welcomeAge",ageField?ageField->text():QString()},
+            {"welcomeAgeLine",ageLine}};
         qInfo().noquote()<<"LUVAREK_I18N"<<QString::fromUtf8(QJsonDocument(audit).toJson(QJsonDocument::Compact));
         closing=true;QCoreApplication::exit(label?0:7);return;
+    }
+    if(qEnvironmentVariable("LUVAREK_WELCOME_TEST")=="refresh"){
+        auto* t=currentTerminal();
+        const int pid=t->getShellPID();
+        auto pixelCount=[](QTermWidget* term, QRgb color){
+            auto image=term->grab().toImage().convertToFormat(QImage::Format_RGB32);
+            int hits=0;
+            for(int y=0;y<image.height();++y) {
+                const auto* row=reinterpret_cast<const QRgb*>(image.constScanLine(y));
+                for(int x=0;x<image.width();++x) if(row[x]==color)++hits;
+            }
+            return hits;
+        };
+        auto selected=[t](){t->selectAllHistory();return t->selectedText(true);};
+        auto save=[this](std::function<void(QDialog*)> edit){
+            QTimer::singleShot(0,this,[edit]{
+                auto* d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                if(!d)return;
+                d->findChild<QTabWidget*>()->setCurrentIndex(2);
+                edit(d);d->accept();
+            });
+            openPreferences();
+            QCoreApplication::processEvents();
+        };
+        const QRgb oldColor=qRgb(255,0,173),newColor=qRgb(0,214,255);
+        t->sendText("printf 'LIVE_%s_MARKER\\n' OUTPUT\n");
+        QTimer::singleShot(350,this,[this,t,pid,pixelCount,selected,save,oldColor,newColor]{
+            const bool original=pixelCount(t,oldColor)>16 && selected().contains("LIVE_OUTPUT_MARKER");
+            save([](QDialog* d){d->findChild<QLineEdit*>("welcomePath")->setText(qEnvironmentVariable("LUVAREK_WELCOME_NEXT_IMAGE"));});
+            const int originalSize=pixelCount(t,newColor);
+            const bool image=originalSize>16 && pixelCount(t,oldColor)==0;
+            save([](QDialog* d){
+                d->findChild<QSpinBox*>("welcomeSize")->setValue(96);
+                for(int i=0;i<10;++i)d->findChild<QCheckBox*>(QStringLiteral("welcomeField%1").arg(i))->setChecked(i==3||i==8);
+            });
+            const QString changed=selected();
+            const bool fields=changed.contains(trL("welcomeKernel")+":") &&
+                  changed.contains(trL("welcomeMemory")+":") && !changed.contains(trL("welcomeHost")+":");
+            const int smaller=pixelCount(t,newColor);
+            const bool size=smaller>16 && smaller<originalSize;
+            save([](QDialog* d){d->findChild<QCheckBox*>("welcomeEnabled")->setChecked(false);});
+            const bool disabled=pixelCount(t,newColor)==0 && !selected().contains(trL("welcomeKernel")+":");
+            save([](QDialog* d){d->findChild<QCheckBox*>("welcomeEnabled")->setChecked(true);});
+            const bool restored=pixelCount(t,newColor)>16 && selected().contains(trL("welcomeKernel")+":");
+            QStringList excessive;
+            for(int i=0;i<100;++i)excessive<<"too large";
+            const bool oversized=!t->refreshWelcome({},excessive) && selected().contains("LIVE_OUTPUT_MARKER");
+            const bool sameShell=pid>0 && t->getShellPID()==pid && tabs->count()==1;
+            t->sendText("yes LIVE_SCROLL_MARKER | head -n 100\n");
+            QTimer::singleShot(700,this,[this,t,pid,selected,save,original,image,fields,size,disabled,restored,oversized,sameShell]{
+                const QString before=selected();
+                const bool rejected=!refreshWelcomes(false);
+                const bool preserved=before==selected() && before.contains("LIVE_SCROLL_MARKER") &&
+                    before.contains("LIVE_OUTPUT_MARKER") && t->getShellPID()==pid;
+                qInfo()<<"Live welcome:"<<original<<"image:"<<image<<"size:"<<size<<"fields:"<<fields
+                    <<"disable:"<<disabled<<"restore:"<<restored<<"oversized rejected:"<<oversized
+                    <<"same shell:"<<sameShell<<"scrolled rejected:"<<rejected<<"history preserved:"<<preserved;
+                const bool all=original&&image&&fields&&size&&disabled&&restored&&oversized&&sameShell&&rejected&&preserved;
+                // Real fallback dialog: open a new tab without terminating the old one.
+                bool offered=false;
+                QTimer watcher;
+                connect(&watcher,&QTimer::timeout,this,[&]{
+                    if(auto* box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+                        for(auto* button:box->buttons())if(button->text()==trL("newTab")){
+                            offered=true;watcher.stop();button->click();break;
+                        }
+                });
+                watcher.start(20);
+                save([](QDialog*){});
+                watcher.stop();
+                auto* next=currentTerminal();
+                const bool newPane=offered && next && next!=t && tabs->count()==2 &&
+                    t->getShellPID()==pid && before==selected();
+                if(next)next->selectAllHistory();
+                const bool newInfo=next && next->selectedText(true).contains(trL("welcomeKernel")+":");
+                qInfo()<<"Fallback offered:"<<offered<<"new tab:"<<newPane<<"new welcome:"<<newInfo;
+                closing=true;QCoreApplication::exit(all&&newPane&&newInfo?0:10);
+            });
+        });
+        return;
+    }
+    if(qEnvironmentVariableIsSet("LUVAREK_WELCOME_TEST")){
+        auto* t=currentTerminal();
+        const bool expected=settings.welcome.enabled;
+        const bool customImage=expected&&settings.welcome.image&&!settings.welcome.path.isEmpty();
+        auto hasColor=[](QTermWidget* term){
+            const QImage pic=term->grab().toImage().convertToFormat(QImage::Format_RGB32);
+            int hits=0;
+            for(int y=0;y<pic.height();++y) {
+                const auto* pixels=reinterpret_cast<const QRgb*>(pic.constScanLine(y));
+                for(int x=0;x<pic.width();++x) if(pixels[x]==qRgb(255,0,173)) ++hits;
+            }
+            return hits>16;
+        };
+        t->selectAllHistory();
+        const auto text=t->selectedText(true);
+        bool info=true;
+        for(unsigned i=0;i<10;++i) {
+            bool wanted=expected&&(settings.welcome.fields&(1u<<i));
+            // Exact labels with a colon are distinct from the default shell prompt.
+            if(text.contains(trL(welcomeFields[i])+":")!=wanted)info=false;
+        }
+        const bool image=(hasColor(t)==customImage);
+        auto* bar=t->findChild<QScrollBar*>();
+        t->sendText("yes WELCOME_SCROLL_TEST | head -n 100\n");
+        QTimer::singleShot(700,this,[this,t,bar,info,image,customImage,expected,hasColor]{
+            bool scrolled=!hasColor(t)&&t->historyLinesCount()>0;
+            if(bar)bar->setValue(0);
+            QTimer::singleShot(150,this,[this,t,info,image,customImage,expected,scrolled,hasColor]{
+                const bool restored=hasColor(t)==customImage;
+                t->selectAllHistory();
+                const bool history=t->selectedText(true).contains("WELCOME_SCROLL_TEST");
+                newTab();split(Qt::Horizontal);
+                auto* pane=currentTerminal();
+                QTimer::singleShot(250,this,[this,pane,info,image,restored,scrolled,history,customImage,expected,hasColor]{
+                    pane->selectAllHistory();
+                    const bool splitInfo=pane->selectedText(true).contains(trL("welcomeKernel")+":") ==
+                        (expected&&bool(settings.welcome.fields&8));
+                    const bool splitImage=hasColor(pane)==customImage;
+                    qInfo()<<"Welcome info:"<<info<<"image:"<<image<<"scroll out:"<<scrolled
+                           <<"scroll back:"<<restored<<"history:"<<history<<"split info:"<<splitInfo<<"split image:"<<splitImage;
+                    closing=true;QCoreApplication::exit(info&&image&&scrolled&&restored&&history&&splitInfo&&splitImage?0:9);
+                });
+            });
+        });
+        return;
     }
     const QString screenshotPath=qEnvironmentVariable("LUVAREK_TEST_CAPTURE");
     if(!screenshotPath.isEmpty()){
@@ -344,16 +532,12 @@ void MainWindow::runSelfTest(){
         demo.scheme="custom";demo.background=QColor("#1b202c");demo.foreground=QColor("#e6e9e5");
         demo.blink=false;demo.font.setPointSize(12);
         applyAll();
-        resize(1050,654);
+        resize(1250,654);
         options.title="Luvarek Terminal";
-        if(auto*t=currentTerminal())t->sendText(QString::fromUtf8(R"(printf '\033]0;Workspace\007')")+"\n");
-        newTab(settings.current,options.directory,{"/bin/sh"});
+        newTab(settings.current,options.directory);
         auto* left=currentTerminal();
         split(Qt::Horizontal);
-        auto* right=currentTerminal();
-        QTimer::singleShot(400,this,[this,left,right,screenshotPath]{
-            left->sendText(QString::fromUtf8(R"(clear; printf '\033]0;Project\007'; printf '\033[1;32mLuvarek Terminal\033[0m\nEssora Project\n\n'; ls -1 --color=always; printf '\n')")+"\n");
-            right->sendText(QString::fromUtf8(R"(clear; printf '\033]0;System\007'; printf '\033[1;32mSystem information\033[0m\n\n'; uname -s -m; printf '\n'; printf '\033[32mGreen\033[0m  \033[33mYellow\033[0m  \033[36mCyan\033[0m\n\n')")+"\n");
+        QTimer::singleShot(400,this,[this,left,screenshotPath]{
             QTimer::singleShot(800,this,[this,left,screenshotPath]{
                 if(left)left->setFocus();
                 updateStatus();
@@ -374,7 +558,21 @@ void MainWindow::runSelfTest(){
                     modal->reject();
                 });
                 about();
-                closing=true;QCoreApplication::exit(terminalOk&&*aboutOk?0:8);
+                Preferences pref(settings,this);
+                auto* prefTabs=pref.findChild<QTabWidget*>();
+                if(prefTabs)prefTabs->setCurrentIndex(2);
+                pref.show();
+                QCoreApplication::processEvents();
+                QPixmap welcomeCapture=grab();
+                const QPixmap welcomeDialog=pref.grab();
+                QPainter welcomePainter(&welcomeCapture);
+                const QPoint welcomePos(qMax(0,welcomeCapture.width()-welcomeDialog.width()-16),
+                    qMax(0,(welcomeCapture.height()-welcomeDialog.height())/2));
+                welcomePainter.drawPixmap(welcomePos,welcomeDialog);
+                welcomePainter.end();
+                const bool prefOk=welcomeCapture.save(screenshotPath+"/welcome-preferences.png");
+                pref.hide();
+                closing=true;QCoreApplication::exit(terminalOk&&*aboutOk&&prefOk?0:8);
             });
         });
         return;

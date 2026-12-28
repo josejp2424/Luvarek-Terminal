@@ -273,22 +273,22 @@ class CharacterFormat
 {
 public:
   bool equalsFormat(const CharacterFormat &other) const {
-    return other.rendition==rendition && other.fgColor==fgColor && other.bgColor==bgColor;
+    return other.rendition==rendition && other.welcomeRow==welcomeRow && other.welcomeColumn==welcomeColumn && other.fgColor==fgColor && other.bgColor==bgColor;
   }
 
   bool equalsFormat(const Character &c) const {
-    return c.rendition==rendition && c.foregroundColor==fgColor && c.backgroundColor==bgColor;
+    return c.rendition==rendition && c.welcomeRow==welcomeRow && c.welcomeColumn==welcomeColumn && c.foregroundColor==fgColor && c.backgroundColor==bgColor;
   }
 
   void setFormat(const Character& c) {
-    rendition=c.rendition;
+    rendition=c.rendition; welcomeRow=c.welcomeRow; welcomeColumn=c.welcomeColumn;
     fgColor=c.foregroundColor;
     bgColor=c.backgroundColor;
   }
 
   CharacterColor fgColor, bgColor;
   quint16 startPos;
-  quint8 rendition;
+  quint8 rendition, welcomeRow, welcomeColumn;
 };
 
 class CompactHistoryBlock

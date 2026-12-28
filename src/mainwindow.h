@@ -44,6 +44,8 @@ private:
     QTermWidget* makeTerminal(QWidget*,const QString&,const QString&,const QStringList&,bool);
     void newTab(const QString& profile=QString(),const QString& dir=QString(),const QStringList& command={},bool hold=false);
     void split(Qt::Orientation);
+    void insertWelcome(QTermWidget*);
+    bool refreshWelcomes(bool offerNewTab);
     void closePane(QTermWidget*,bool force=false);
     void closeTab(int);
     bool confirm(const QList<QTermWidget*>&);

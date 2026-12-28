@@ -269,6 +269,8 @@ public slots:
    * @param len The length of @p buffer
    */
   void receiveData(const char* buffer,int len);
+  // Synchronize a direct, local screen-model edit without simulating PTY input.
+  void flushScreenUpdate() { showBulk(); }
 
 signals:
 

@@ -14,7 +14,12 @@ private non-plugin build, and embeds upstream keytabs, color schemes and
 translations through the Qt resource system. Luvarek also modifies
 History.cpp/.h, Screen.cpp/.h, ScreenWindow.cpp/.h and qtermwidget.cpp/.h
 to support file-backed unlimited scrollback, 64-bit offsets, complete
-linear selection, safe wide-line serialization and native context menus. The optional utf8proc dependency is discovered by pkg-config;
+linear selection, safe wide-line serialization and native context menus.
+Version 1.0.5 also modifies Character.h, History.cpp/.h, Screen.cpp/.h,
+TerminalDisplay.cpp, Emulation.h and qtermwidget.cpp/.h to render the startup image as
+cell tiles that travel with normal screen and history contents. The welcome
+can be refreshed in-place only when its original live rows remain intact;
+no old scrollback or shell cursor state is rewritten. The optional utf8proc dependency is discovered by pkg-config;
 otherwise the upstream libc width fallback is used.
 
 The compiled QM translation files originate from Debian's

@@ -31,6 +31,8 @@
 // Konsole
 #include "Character.h"
 #include "History.h"
+#include <QImage>
+#include <QStringList>
 
 #define MODE_Origin    0
 #define MODE_Wrap      1
@@ -357,6 +359,14 @@ public:
      * character already at the current cursor position.
      */
     void displayCharacter(wchar_t c);
+    // One native startup image, stored separately from its scrollable cell tiles.
+    void insertWelcome(const QImage& image, int imageColumns, int imageRows,
+                       const QStringList& information);
+    // Change only intact, app-owned startup rows; never shift the PTY cursor.
+    bool refreshWelcome(const QImage& image, int imageColumns, int imageRows,
+                        const QStringList& information);
+    const QImage& welcomeImage() const { return _welcomeImage; }
+    QSize welcomeCells() const { return _welcomeCells; }
 
     // Do composition with last shown character FIXME: Not implemented yet for KDE 4
     void compose(const QString& compose);
@@ -625,6 +635,17 @@ private:
     typedef QVector<Character> ImageLine;      // [0..columns]
     ImageLine*          screenLines;    // [lines]
 
+    QVector<ImageLine> buildWelcomeRows(int imageColumns, int imageRows,
+                                        const QStringList& information) const;
+    void invalidateWelcomeAtRow(int row) {
+        if (!_welcomeSnapshot.isEmpty() && row < _welcomeSnapshot.size())
+            _welcomeSnapshot.clear();
+    }
+    // Cell snapshots are small and retained only while the original block is
+    // completely on the live primary screen. Never edit file-backed history.
+    QVector<ImageLine> _welcomeSnapshot;
+    QImage _welcomeImage;
+    QSize _welcomeCells;
     int _scrolledLines;
     QRect _lastScrolledRegion;
 

@@ -59,6 +59,9 @@ public:
 
     //start shell program if it was not started in constructor
     void startShellProgram() override;
+    // Native startup block for an interactive shell; not an escape protocol.
+    void insertWelcome(const QImage& image, const QStringList& information);
+    bool refreshWelcome(const QImage& image, const QStringList& information);
 
     /**
      * Start terminal teletype as is

@@ -1,4 +1,4 @@
-# Luvarek Terminal 1.0.4
+# Luvarek Terminal 1.0.5
 
 **LUVAREK Desktop Environment — by Essora Project**
 
@@ -14,12 +14,14 @@ a dark palette or a particular compositor. Can run standalone outside Luvarek.
 
 ![Luvarek Terminal — About](docs/screenshots/terminal-about.png)
 
+![Welcome preferences](docs/screenshots/welcome-preferences.png)
+
 Actual application captures rendered using Qt's offscreen platform; the
 application also supports native X11/XLibre and Wayland platform plugins.
 
 ## Build on Essora GNU/Linux (preferred)
 
-Luvarek Terminal 1.0.4 embeds QTermWidget 2.1.0, its keyboard layouts,
+Luvarek Terminal 1.0.5 embeds QTermWidget 2.1.0, its keyboard layouts,
 color schemes and translated search UI. It builds the terminal engine
 with the **same Qt6 SDK** used by the application. There is no need to
 install another Qt or a separate QTermWidget library/data package.
@@ -88,7 +90,7 @@ a different Qt installation. To select the stock Qt explicitly, use
 
     sudo apt install build-essential cmake dpkg-dev qt6-base-dev qt6-wayland
     ./build.sh --system-qt
-    sudo apt install ./dist/luvarek-terminal_1.0.4_$(dpkg --print-architecture).deb
+    sudo apt install ./dist/luvarek-terminal_1.0.5_$(dpkg --print-architecture).deb
 
 No root is needed for compilation or .deb creation. The script does not run
 lintian, alter alternatives, install files globally, or require systemd.
@@ -137,6 +139,28 @@ initial geometry and remembers dimensions, but cannot force absolute position.
 nested split panes and closing a pane in an isolated config. The test uses the
 offscreen Qt platform by default; run inside each actual desktop for GUI tests.
 
+## Native theme integration, including administrative sessions
+
+The terminal follows the desktop user's active Qt palette and font. A normal
+launch keeps the platform theme chosen by the desktop. When elevated with
+sudo, pkexec, doas or su/gksu, the application attempts to identify the
+original graphical user and resolve their theme in an unprivileged process.
+Only the palette, font, style name and icon theme name are transferred; the
+ROX-Filer2-QT data-only theme handoff is also accepted.
+
+The root process retains its own settings, home and permissions. It does not
+load private user Qt style plugins or private Kvantum configurations. A matching
+system-installed style or icon theme is reused when available, while the
+captured palette and font remain useful if the exact style is unavailable.
+No Fusion or fixed dark theme is imposed. If the original graphical user
+cannot be identified or their theme cannot be resolved, Qt's native theme is
+used instead. Custom terminal color profiles remain independent of the
+system palette. Access to the X11/Wayland display must still be permitted by
+the desktop and the elevation mechanism; this feature grants no privileges.
+
+For diagnostics, `luvarek-terminal --theme-snapshot` prints the resolved Qt
+palette, style, icon theme and font without opening a terminal window.
+
 ## Keyboard shortcuts
 
 - Ctrl+Shift+T / W — new / close tab
@@ -172,6 +196,49 @@ QTermWidget currently handles selection and cursor colors; exact VTE-specific
 overrides, separate scrollbar width, and scroll-on-key behavior are not exposed
 by this application. History, palette, cursor shape/blink, font, scrollbar
 position, visual bell, bold color intensity and scroll on output are supported.
+
+## Welcome image and system information
+
+By default, every new interactive tab or split pane shows the Luvarek Terminal
+logo beside date, host, distribution, kernel, uptime, shell, installed packages,
+screen resolution, memory and OS Age (estimated from filesystem timestamps). In **Preferences → Welcome**,
+turn off the whole welcome, hide only the image, choose a personal PNG/JPEG/WebP
+(when supported by the Qt image plugins), set its size from 64 to 256 logical
+pixels, or select any of the ten information fields individually. Images retain
+their proportions and transparency. Files above 32 MiB, 8192 pixels per dimension,
+or 16 million decoded pixels are rejected; a missing saved image falls back to
+the built-in logo.
+
+Press **Save** to refresh the original welcome in each existing pane while its
+rows are still intact on the live terminal screen. The updated welcome uses fresh
+system information. Images and individual fields can be changed or hidden, and
+the full welcome can be disabled or restored. The shell process, cursor, tabs,
+divisions, command output and history are not restarted or cleared. Shorter
+welcomes leave the original space blank so the shell prompt cannot be displaced.
+If an expanded welcome will not fit, the original was overwritten or scrolled
+into history, or a pane was started without a welcome, the current terminal can
+offer a new tab with the saved settings. Existing output stays unchanged;
+new sessions always use the new configuration. Explicit commands started with
+`-e` are never modified.
+
+The image is rendered in the actual terminal cells, travels with scrollback
+and disappears from cells overwritten by terminal output. Welcome information
+is regular copyable terminal text. The clipboard copies text, not bitmap pixels.
+This native welcome feature does not implement arbitrary inline graphics
+protocols such as Sixel or Kitty graphics.
+
+No shell startup files are edited, and no Fastfetch or Neofetch dependency is
+required. If your own shell already runs an ASCII system-information script,
+disable either that script yourself or Luvarek's welcome to avoid duplicate
+information. Package counts are detected on Debian/Devuan, Arch and Void
+(when the corresponding package database or native query is available).
+System age is estimated from filesystem creation metadata; unsupported
+or inaccessible values are shown as unavailable. No elevated privileges
+are requested.
+
+Run the regression test for the native image, text, scrollback and settings:
+
+    python3 tests/welcome.py ./build/luvarek-terminal
 
 ## Unlimited history and clipboard
 

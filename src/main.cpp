@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "mainwindow.h"
 #include "i18n.h"
+#include "sessiontheme.h"
 #include <QApplication>
 #include <QTranslator>
 #include <QLibraryInfo>
@@ -16,6 +17,7 @@ int main(int argc,char**argv) {
     initTranslations();
     auto cliError=[](const QString& msg){fprintf(stderr,"luvarek-terminal: %s\n",qPrintable(msg));};
     Options opt;
+    bool themeSnapshot=false;
     // Keep -e arguments intact, without invoking a shell or reinterpreting quoting.
     for(int i=1;i<argc;++i){
         QString a=QString::fromLocal8Bit(argv[i]);
@@ -28,6 +30,7 @@ int main(int argc,char**argv) {
         }
         if(a=="--preferences"||a=="--settings"){opt.preferences=true;continue;}
         if(a=="-hold"||a=="--hold"){opt.hold=true;continue;}
+        if(a=="--theme-snapshot"){themeSnapshot=true;continue;}
         if(a=="--self-test"){opt.selfTest=true;continue;}
         if(a=="--working-directory"||a=="-T"||a=="-title"||a=="--title"||a=="-geometry"){
             if(i+1>=argc){cliError(trL("missingOption"));return 2;}
@@ -53,7 +56,10 @@ int main(int argc,char**argv) {
         }
         opt.command[0]=file;
     }
+    const auto inheritedTheme=SessionTheme::prepare();
     int qtArgc=1;QApplication app(qtArgc,argv);
+    SessionTheme::apply(app,inheritedTheme);
+    if(themeSnapshot){SessionTheme::printSnapshot(app);return 0;}
     app.setApplicationName("luvarek-terminal");app.setApplicationDisplayName("Luvarek Terminal");
     app.setOrganizationName("Essora Project");app.setDesktopFileName("org.essora.LuvarekTerminal");
     app.setApplicationVersion(LUVAREK_VERSION);app.setWindowIcon(QIcon(":/luvarek/icon.png"));
@@ -73,7 +79,8 @@ int main(int argc,char**argv) {
     if(loaded)app.installTranslator(&qt);
     app.setLayoutDirection(locale.textDirection());
     if(opt.selfTest){
-        opt.command={"/bin/sh"};opt.directory=QDir::homePath();opt.hold=false;
+        if(!qEnvironmentVariableIsSet("LUVAREK_WELCOME_TEST"))opt.command={"/bin/sh"};
+        opt.directory=QDir::homePath();opt.hold=false;
         const QString demo=qEnvironmentVariable("LUVAREK_CAPTURE_WORKDIR");
         if(!demo.isEmpty()&&QFileInfo(demo).isDir())opt.directory=demo;
     }

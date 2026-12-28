@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.5 — Customizable welcome and native theme integration
+
+- Added native startup image and system information for new interactive tabs and split panes.
+- Added welcome settings: complete on/off switch, independent image toggle, personal image, size, field selection and restore defaults.
+- Apply welcome changes immediately on Save while the original welcome region remains intact, including new images, sizes, visible fields and updated system values.
+- Preserve running shells, tabs, split panes, command output and unlimited history. If the new welcome does not fit or the original region is no longer intact, offer a new tab without closing the old session.
+- Image cells scroll with terminal history and are replaced by normal terminal output; welcome text remains copyable.
+- Preserve the desktop user’s Qt palette, font and available system-installed style and icon theme when the application is launched with administrative privileges, using an unprivileged theme snapshot without forcing Fusion or loading private user plugins as root.
+- Added translations in all 12 supported languages and welcome regression tests, including concise OS Age labels without estimation suffixes.
+- Updated screenshots and preserved unlimited scrollback, Qt6 portability and automatic DEB creation.
+
 ## 1.0.4 — Initial public release
 
 Luvarek Terminal by Essora Project.

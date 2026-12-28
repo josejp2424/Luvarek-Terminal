@@ -64,6 +64,7 @@
 #include "Filter.h"
 #include "konsole_wcwidth.h"
 #include "ScreenWindow.h"
+#include "Screen.h"
 #include "TerminalCharacterDecoder.h"
 
 using namespace Konsole;
@@ -1451,6 +1452,38 @@ void TerminalDisplay::paintEvent( QPaintEvent* pe )
     drawBackground(paint,*rect,palette().window().color(),
                    true /* use opacity setting */);
     drawContents(paint, *rect);
+  }
+  // The image is painted only over its own blank terminal cells. Tiles move
+  // with screen/history lines and ordinary terminal writes replace them.
+  if (_screenWindow && _image) {
+      const auto* screen = _screenWindow->screen();
+      const auto& image = screen->welcomeImage();
+      const QSize cells = screen->welcomeCells();
+      if (!image.isNull() && cells.width() > 0 && cells.height() > 0) {
+          const QSizeF area(cells.width()*_fontWidth, cells.height()*_fontHeight);
+          QSizeF fitted(image.size());
+          fitted.scale(area, Qt::KeepAspectRatio);
+          const QPointF offset((area.width()-fitted.width())/2, (area.height()-fitted.height())/2);
+          paint.save();
+          paint.setRenderHint(QPainter::SmoothPixmapTransform);
+          paint.setClipRegion(regToDraw);
+          for (int y=0; y<_usedLines; ++y) {
+              for (int x=0; x<_usedColumns; ++x) {
+                  const Character& c = _image[loc(x,y)];
+                  if (!c.welcomeRow || !c.welcomeColumn || c.character != ' ') continue;
+                  const QRect tile(cr.x()+_leftMargin+x*_fontWidth,
+                                   cr.y()+_topMargin+y*_fontHeight, _fontWidth, _fontHeight);
+                  if (!regToDraw.intersects(tile)) continue;
+                  const QPointF origin(tile.x()-(c.welcomeColumn-1)*_fontWidth,
+                                       tile.y()-(c.welcomeRow-1)*_fontHeight);
+                  paint.save();
+                  paint.setClipRect(tile, Qt::IntersectClip);
+                  paint.drawImage(QRectF(origin+offset, fitted), image);
+                  paint.restore();
+              }
+          }
+          paint.restore();
+      }
   }
   drawInputMethodPreeditString(paint,preeditRect());
   paintFilters(paint);

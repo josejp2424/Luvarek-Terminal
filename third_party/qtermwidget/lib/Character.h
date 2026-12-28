@@ -73,7 +73,7 @@ public:
             CharacterColor  _f = CharacterColor(COLOR_SPACE_DEFAULT,DEFAULT_FORE_COLOR),
             CharacterColor  _b = CharacterColor(COLOR_SPACE_DEFAULT,DEFAULT_BACK_COLOR),
             quint8  _r = DEFAULT_RENDITION)
-       : character(_c), rendition(_r), foregroundColor(_f), backgroundColor(_b) {}
+       : character(_c), rendition(_r), welcomeRow(0), welcomeColumn(0), foregroundColor(_f), backgroundColor(_b) {}
 
   union
   {
@@ -91,6 +91,8 @@ public:
 
   /** A combination of RENDITION flags which specify options for drawing the character. */
   quint8  rendition;
+  // Luvarek startup image tile coordinates (0 = ordinary text cell).
+  quint8 welcomeRow, welcomeColumn;
 
   /** The foreground color used to draw this character. */
   CharacterColor  foregroundColor;
@@ -130,6 +132,7 @@ inline bool operator == (const Character& a, const Character& b)
 {
   return a.character == b.character &&
          a.rendition == b.rendition &&
+         a.welcomeRow == b.welcomeRow && a.welcomeColumn == b.welcomeColumn &&
          a.foregroundColor == b.foregroundColor &&
          a.backgroundColor == b.backgroundColor;
 }
@@ -138,6 +141,7 @@ inline bool operator != (const Character& a, const Character& b)
 {
   return    a.character != b.character ||
             a.rendition != b.rendition ||
+            a.welcomeRow != b.welcomeRow || a.welcomeColumn != b.welcomeColumn ||
             a.foregroundColor != b.foregroundColor ||
             a.backgroundColor != b.backgroundColor;
 }
@@ -155,7 +159,7 @@ inline bool Character::equalsFormat(const Character& other) const
   return
     backgroundColor==other.backgroundColor &&
     foregroundColor==other.foregroundColor &&
-    rendition==other.rendition;
+    rendition==other.rendition && welcomeRow==other.welcomeRow && welcomeColumn==other.welcomeColumn;
 }
 
 inline ColorEntry::FontWeight Character::fontWeight(const ColorEntry* base) const

@@ -4,7 +4,7 @@
 #include "settings.h"
 #include <QDialog>
 #include <QMap>
-class QComboBox; class QFontComboBox; class QSpinBox; class QCheckBox; class QLineEdit; class QPushButton;
+class QLabel; class QComboBox; class QFontComboBox; class QSpinBox; class QCheckBox; class QLineEdit; class QPushButton;
 
 class Preferences : public QDialog {
 public:
@@ -18,6 +18,15 @@ private:
     QFontComboBox* font; QSpinBox *fontSize,*margin;
     QCheckBox *blink,*bold,*bell,*paste,*output,*status,*toolbar,*confirmClose;
     QLineEdit* shell;
+    QCheckBox *welcomeEnabled,*welcomeImage,*welcomeField[10];
+    QLineEdit* welcomePath;
+    QSpinBox* welcomeSize;
+    QLabel* welcomePreview;
+    QWidget* welcomeFieldsBox;
+    QPushButton *welcomeChooseButton,*welcomeDefaultButton;
+    void loadWelcome(const WelcomeSettings&);
+    void updateWelcome();
+    WelcomeSettings collectWelcome() const;
     QPushButton *front,*back,*removeProfile;
     QColor foreground,background;
     void loadProfile(const QString&);

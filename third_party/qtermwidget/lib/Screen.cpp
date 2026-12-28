@@ -238,11 +238,13 @@ void Screen::deleteChars(int n)
     Q_ASSERT( n >= 0 );
     Q_ASSERT( cuX+n <= screenLines[cuY].count() );
 
+    invalidateWelcomeAtRow(cuY);
     screenLines[cuY].remove(cuX,n);
 }
 
 void Screen::insertChars(int n)
 {
+    invalidateWelcomeAtRow(cuY);
     if (n == 0) n = 1; // Default
 
     if ( screenLines[cuY].size() < cuX )
@@ -343,6 +345,7 @@ void Screen::restoreCursor()
 void Screen::resizeImage(int new_lines, int new_columns)
 {
     if ((new_lines==lines) && (new_columns==columns)) return;
+    if (new_lines <= _welcomeSnapshot.size()) _welcomeSnapshot.clear();
 
     if (cuY > new_lines-1)
     { // attempt to preserve focus and lines
@@ -689,6 +692,7 @@ void Screen::displayCharacter(wchar_t c)
             cuX = columns-w;
     }
 
+    invalidateWelcomeAtRow(cuY);
     // ensure current line vector has enough elements
     int size = screenLines[cuY].size();
     if (size < cuX+w)
@@ -709,6 +713,7 @@ void Screen::displayCharacter(wchar_t c)
     currentChar.foregroundColor = effectiveForeground;
     currentChar.backgroundColor = effectiveBackground;
     currentChar.rendition = effectiveRendition;
+    currentChar.welcomeRow = currentChar.welcomeColumn = 0;
 
     lastDrawnChar = c;
 
@@ -726,10 +731,123 @@ void Screen::displayCharacter(wchar_t c)
         ch.foregroundColor = effectiveForeground;
         ch.backgroundColor = effectiveBackground;
         ch.rendition = effectiveRendition;
+        ch.welcomeRow = ch.welcomeColumn = 0;
 
         w--;
     }
     cuX = newCursorX;
+}
+
+// Generate terminal cells without touching cursor, shell state, selection or history.
+QVector<Screen::ImageLine> Screen::buildWelcomeRows(int imageColumns, int imageRows,
+                                                    const QStringList& information) const
+{
+    QVector<ImageLine> result;
+    ImageLine line;
+    const bool beside = imageColumns && columns - imageColumns >= 24 && !information.isEmpty();
+    const int indent = beside ? imageColumns + 2 : 0;
+    auto beginRow = [&] {
+        const int row = result.size();
+        if (row < imageRows) {
+            for (int x=0; x<imageColumns; ++x) {
+                Character cell;
+                cell.welcomeRow = quint8(row+1);
+                cell.welcomeColumn = quint8(x+1);
+                line.append(cell);
+            }
+        }
+        if (beside) while (line.size()<indent) line.append(Character());
+    };
+    auto finishRow = [&] { result.append(line); line.clear(); };
+    if (!beside)
+        while (result.size()<imageRows) { beginRow(); finishRow(); }
+    int labelWidth = 0;
+    for (const auto& text : information) {
+        const auto colon = text.indexOf(':');
+        if (colon >= 0) labelWidth = qMax(labelWidth, string_width(text.left(colon+1).toStdWString()));
+    }
+    const bool align = columns-indent >= labelWidth+16;
+    for (const QString& text : information) {
+        if (beside) beginRow();
+        bool label = true;
+        for (auto cp : text.toUcs4()) {
+            const int width = konsole_wcwidth(wchar_t(cp));
+            if (width <= 0 || width > columns-indent) continue;
+            if (line.size()+width > columns) {
+                finishRow();
+                if (beside) beginRow();
+            }
+            Character cell;
+            cell.character = wchar_t(cp);
+            if (label) cell.foregroundColor = CharacterColor(COLOR_SPACE_SYSTEM,2);
+            line.append(cell);
+            for (int i=1; i<width; ++i) {
+                cell.character=0;
+                line.append(cell);
+            }
+            if (cp == ':' && label) {
+                label = false;
+                if (align) while (line.size()<indent+labelWidth) line.append(Character());
+            }
+        }
+        finishRow();
+    }
+    while (result.size()<imageRows) { beginRow(); finishRow(); }
+    return result;
+}
+
+// Called only on a fresh interactive session, before the PTY starts.
+void Screen::insertWelcome(const QImage& image, int imageColumns, int imageRows,
+                           const QStringList& information)
+{
+    if (cuX || cuY || history->getLines() || columns < 2)
+        return;
+    imageColumns = image.isNull() ? 0 : qBound(0, imageColumns, qMin(columns-1, 254));
+    imageRows = imageColumns ? qBound(1, imageRows, 254) : 0;
+    const auto rows = buildWelcomeRows(imageColumns,imageRows,information);
+    _welcomeSnapshot.clear();
+    _welcomeImage = image;
+    _welcomeCells = QSize(imageColumns,imageRows);
+    for (const auto& row : rows) {
+        screenLines[cuY] = row;
+        lineProperties[cuY] = LINE_DEFAULT;
+        nextLine();
+    }
+    if (!rows.isEmpty()) nextLine();
+    // Only an entirely visible block can be safely replaced later.
+    if (!rows.isEmpty() && history->getLines()==0 && cuY>=rows.size()
+        && rows.size()<lines)
+        _welcomeSnapshot = rows;
+}
+
+bool Screen::refreshWelcome(const QImage& image, int imageColumns, int imageRows,
+                            const QStringList& information)
+{
+    const int reserved = _welcomeSnapshot.size();
+    if (!reserved || history->getLines() || reserved>=lines || cuY<reserved || columns<2)
+        return false;
+    // Don't change an application-owned row, even when a resize or an escape
+    // sequence has modified the screen in a way that didn't use a write hook.
+    for (int y=0; y<reserved; ++y) {
+        if (screenLines[y] != _welcomeSnapshot[y] || lineProperties[y] != LINE_DEFAULT) {
+            _welcomeSnapshot.clear();
+            return false;
+        }
+    }
+    imageColumns = image.isNull() ? 0 : qBound(0, imageColumns, qMin(columns-1, 254));
+    imageRows = imageColumns ? qBound(1, imageRows, 254) : 0;
+    auto rows = buildWelcomeRows(imageColumns,imageRows,information);
+    // Growing the region would relocate the shell's cursor and prompt.
+    // Let the caller offer a new tab instead; no partial changes on failure.
+    if (rows.size()>reserved) return false;
+    rows.resize(reserved);
+    checkSelection(0, reserved*columns-1);
+    for (int y=0; y<reserved; ++y)
+        screenLines[y]=rows[y];
+    _welcomeSnapshot=rows;
+    _welcomeImage=image;
+    _welcomeCells=QSize(imageColumns,imageRows);
+    return true;
 }
 
 void Screen::compose(const QString& /*compose*/)
@@ -864,6 +982,7 @@ void Screen::clearImage(int loca, int loce, char c)
     }
 
     int topLine = loca/columns;
+    invalidateWelcomeAtRow(topLine);
     int bottomLine = loce/columns;
 
     Character clearCh(c,currentForeground,currentBackground,DEFAULT_RENDITION);
@@ -900,6 +1019,7 @@ void Screen::clearImage(int loca, int loce, char c)
 void Screen::moveImage(int dest, int sourceBegin, int sourceEnd)
 {
     Q_ASSERT( sourceBegin <= sourceEnd );
+    invalidateWelcomeAtRow(qMin(dest,sourceBegin)/columns);
 
     int lines=(sourceEnd-sourceBegin)/columns;
 
@@ -1316,6 +1436,7 @@ void Screen::writeLinesToStream(TerminalCharacterDecoder* decoder, int fromLine,
 
 void Screen::addHistLine()
 {
+    _welcomeSnapshot.clear();
     // add line to history buffer
     // we have to take care about scrolling, too...
 
@@ -1404,6 +1525,7 @@ const HistoryType& Screen::getScroll() const
 
 void Screen::setLineProperty(LineProperty property , bool enable)
 {
+    invalidateWelcomeAtRow(cuY);
     if ( enable )
         lineProperties[cuY] = (LineProperty)(lineProperties[cuY] | property);
     else

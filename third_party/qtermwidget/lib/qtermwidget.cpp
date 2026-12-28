@@ -245,6 +245,45 @@ bool QTermWidget::terminalSizeHint()
     return m_impl->m_terminalDisplay->terminalSizeHint();
 }
 
+// Shared geometry for initial and live welcome images.
+static QImage fitWelcomeImage(const QImage& source, const QStringList& information,
+                              TerminalDisplay* display, Screen* screen)
+{
+    const int fw=qMax(1,display->fontWidth());
+    const int maxWidth=qMax(1,screen->getColumns()-2)*fw;
+    QImage image=source;
+    if (!image.isNull() && image.width()>maxWidth)
+        image=image.scaledToWidth(maxWidth,Qt::SmoothTransformation);
+    if (!image.isNull() && !information.isEmpty() && screen->getColumns()>=32 &&
+        screen->getColumns()-(image.width()+fw-1)/fw<24)
+        image=image.scaledToWidth(qMax(fw,(screen->getColumns()-24)*fw),Qt::SmoothTransformation);
+    return image;
+}
+void QTermWidget::insertWelcome(const QImage& source, const QStringList& information)
+{
+    if (m_impl->m_session->isRunning()) return;
+    auto* display=m_impl->m_terminalDisplay;
+    auto* screen=display->screenWindow()->screen();
+    const QImage image=fitWelcomeImage(source,information,display,screen);
+    const int fw=qMax(1,display->fontWidth()), fh=qMax(1,display->fontHeight());
+    screen->insertWelcome(image,(image.width()+fw-1)/fw,(image.height()+fh-1)/fh,information);
+    m_impl->m_session->emulation()->receiveData("",0);
+}
+bool QTermWidget::refreshWelcome(const QImage& source, const QStringList& information)
+{
+    auto* display=m_impl->m_terminalDisplay;
+    auto* screen=display->screenWindow()->screen();
+    const QImage image=fitWelcomeImage(source,information,display,screen);
+    const int fw=qMax(1,display->fontWidth()), fh=qMax(1,display->fontHeight());
+    if (!screen->refreshWelcome(image,(image.width()+fw-1)/fw,(image.height()+fh-1)/fh,information))
+        return false;
+    // Flush the changed character cells now; an image-only change can leave
+    // their tile coordinates identical, hence the explicit repaint as well.
+    m_impl->m_session->emulation()->flushScreenUpdate();
+    display->update();
+    return true;
+}
+
 void QTermWidget::startShellProgram()
 {
     if ( m_impl->m_session->isRunning() ) {

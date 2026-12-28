@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.18)
-project(LuvarekTerminal VERSION 1.0.4 LANGUAGES CXX)
+project(LuvarekTerminal VERSION 1.0.5 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTORCC ON)
@@ -12,7 +12,7 @@ else()
     include(cmake/BundledQTermWidget.cmake)
 endif()
 add_executable(luvarek-terminal
-    src/main.cpp src/mainwindow.cpp src/preferences.cpp src/settings.cpp src/i18n.cpp
+    src/main.cpp src/mainwindow.cpp src/preferences.cpp src/settings.cpp src/i18n.cpp src/welcome.cpp src/sessiontheme.cpp
     assets/resources.qrc ${QTW_QRC})
 target_compile_definitions(luvarek-terminal PRIVATE LUVAREK_VERSION="${PROJECT_VERSION}")
 target_compile_options(luvarek-terminal PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra>)

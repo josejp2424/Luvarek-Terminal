@@ -7,6 +7,7 @@
 #include <QString>
 #include <QSettings>
 #include <QMap>
+#include "welcome.h"
 
 struct Profile {
     QFont font;
@@ -25,6 +26,7 @@ public:
     QMap<QString, Profile> profiles;
     bool showStatus = true, showToolbar = true;
     bool confirmClose = true;
+    WelcomeSettings welcome;
     void load();
     void save();
     const Profile &active() const;

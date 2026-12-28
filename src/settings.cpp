@@ -57,12 +57,22 @@ void Settings::load() {
     showStatus = storage.value("general/status",true).toBool();
     showToolbar = storage.value("general/toolbar",true).toBool();
     confirmClose = storage.value("general/confirmClose",true).toBool();
+    welcome.enabled=storage.value("welcome/enabled",true).toBool();
+    welcome.image=storage.value("welcome/image",true).toBool();
+    welcome.path=storage.value("welcome/path").toString();
+    welcome.size=qBound(64,storage.value("welcome/size",128).toInt(),256);
+    welcome.fields=storage.value("welcome/fields",0x3ffu).toUInt() & 0x3ffu;
 }
 void Settings::save() {
     storage.setValue("general/profile",current);
     storage.setValue("general/status",showStatus);
     storage.setValue("general/toolbar",showToolbar);
     storage.setValue("general/confirmClose",confirmClose);
+    storage.setValue("welcome/enabled",welcome.enabled);
+    storage.setValue("welcome/image",welcome.image);
+    storage.setValue("welcome/path",welcome.path);
+    storage.setValue("welcome/size",welcome.size);
+    storage.setValue("welcome/fields",welcome.fields);
     storage.remove("profiles");
     storage.beginGroup("profiles");
     for (auto it=profiles.cbegin(); it!=profiles.cend(); ++it) {

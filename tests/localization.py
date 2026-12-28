@@ -12,6 +12,10 @@ with open(ROOT/"translations/strings.tsv", encoding="utf-8") as f:
     assert list(rows[0]) == ["key", *LANGS]
 assert len({r["key"] for r in rows}) == len(rows), "duplicate key"
 data = {r["key"]:r for r in rows}
+age_labels = {"en":"OS Age","es":"Edad SO","pt":"Idade SO","fr":"Âge OS","de":"OS-Alter",
+              "it":"Età SO","ca":"Edat SO","hu":"OS kora","ru":"Возраст ОС","ar":"عمر النظام",
+              "ja":"OS年齢","zh":"系统年龄"}
+assert all(data["welcomeAge"][lang] == label for lang, label in age_labels.items())
 for row in rows:
     for lang in LANGS:
         assert row[lang] and row[lang].strip(), (row["key"],lang)
@@ -75,6 +79,9 @@ if len(sys.argv)>1:
             assert result["locale"].split("_")[0]==lang,(lang,result)
             assert result["copy"]==data["copy"][lang] and result["about"]==data["about"][lang],(lang,result)
             assert result["profile"]==data["defaultProfile"][lang],(lang,result)
+            assert result["welcome"]==data["welcome"][lang],(lang,result)
+            assert result["welcomeAge"]==age_labels[lang],(lang,result)
+            assert result["welcomeAgeLine"].startswith(age_labels[lang]+": "),(lang,result)
             assert result["search"]==expected_search[lang], (lang,result,expected_search[lang])
             assert result["qtCancel"]==qt[lang]["QPlatformTheme"]["Cancel"],(lang,result)
             help_text=subprocess.check_output([binary,"--help"],env=env,encoding="utf-8")

@@ -19,3 +19,4 @@ export LUVAREK_CAPTURE_WORKDIR="$HOME/luvarek-terminal" LUVAREK_TEST_CAPTURE="$d
 QT_QPA_PLATFORM=offscreen timeout 20 "$BIN" --self-test
 test -s "$dest/terminal.png"
 test -s "$dest/terminal-about.png"
+test -s "$dest/welcome-preferences.png"

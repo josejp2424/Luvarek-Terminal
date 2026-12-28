@@ -24,6 +24,8 @@
 #include <QPixmap>
 #include <QIcon>
 #include <QFileInfo>
+#include <QGridLayout>
+#include <QGroupBox>
 
 static QSpinBox* spin(int lo,int hi,QWidget* parent) {auto* s=new QSpinBox(parent);s->setRange(lo,hi);return s;}
 Preferences::Preferences(Settings& s,QWidget* parent) : QDialog(parent), settings(s), profiles(s.profiles) {
@@ -61,6 +63,53 @@ Preferences::Preferences(Settings& s,QWidget* parent) : QDialog(parent), setting
     bell=new QCheckBox(trL("bell"),this);behavior->addRow(bell);
     paste=new QCheckBox(trL("confirmPaste"),this);behavior->addRow(paste);
     output=new QCheckBox(trL("scrollOutput"),this);behavior->addRow(output);
+    auto* welcome=page("welcome");
+    welcome->setSpacing(8);
+    welcomeEnabled=new QCheckBox(trL("welcomeEnabled"),this);welcomeEnabled->setObjectName("welcomeEnabled");
+    welcome->addRow(welcomeEnabled);
+    auto* explanation=new QLabel(trL("welcomeHint"),this);
+    explanation->setWordWrap(true);welcome->addRow(explanation);
+    welcomeImage=new QCheckBox(trL("welcomeImage"),this);welcomeImage->setObjectName("welcomeImage");welcome->addRow(welcomeImage);
+    welcomePath=new QLineEdit(this);welcomePath->setObjectName("welcomePath");welcomePath->setReadOnly(true);
+    welcomePath->setPlaceholderText(trL("welcomeDefaultImage"));
+    auto* choose=welcomeChooseButton=new QPushButton(trL("welcomeChoose"),this);
+    auto* defaultImage=welcomeDefaultButton=new QPushButton(trL("welcomeDefaultImage"),this);
+    auto* imagePathRow=new QHBoxLayout;
+    imagePathRow->addWidget(welcomePath,1);imagePathRow->addWidget(choose);imagePathRow->addWidget(defaultImage);
+    welcome->addRow(imagePathRow);
+    welcomeSize=spin(64,256,this);welcomeSize->setObjectName("welcomeSize");welcomeSize->setSingleStep(16);welcomeSize->setSuffix(" px");
+    welcomePreview=new QLabel(this);welcomePreview->setFixedSize(74,74);welcomePreview->setAlignment(Qt::AlignCenter);
+    auto* sizeRow=new QHBoxLayout;sizeRow->addWidget(welcomeSize);sizeRow->addWidget(welcomePreview);sizeRow->addStretch();
+    welcome->addRow(trL("welcomeSize"),sizeRow);
+    auto* fields=new QGroupBox(trL("welcomeFields"),this);
+    welcomeFieldsBox=fields;
+    auto* fieldGrid=new QGridLayout(fields);
+    for(int i=0;i<10;++i) {
+        welcomeField[i]=new QCheckBox(trL(welcomeFields[i]),fields);
+        welcomeField[i]->setObjectName(QStringLiteral("welcomeField%1").arg(i));
+        fieldGrid->addWidget(welcomeField[i],i/2,i%2);
+    }
+    welcome->addRow(fields);
+    connect(welcomeEnabled,&QCheckBox::toggled,this,[this,choose,defaultImage,fields](bool enabled){
+        welcomeImage->setEnabled(enabled); fields->setEnabled(enabled);
+        choose->setEnabled(enabled&&welcomeImage->isChecked());
+        defaultImage->setEnabled(enabled&&welcomeImage->isChecked());updateWelcome();
+    });
+    connect(welcomeImage,&QCheckBox::toggled,this,[this,choose,defaultImage](bool enabled){
+        choose->setEnabled(enabled&&welcomeEnabled->isChecked());
+        defaultImage->setEnabled(enabled&&welcomeEnabled->isChecked());updateWelcome();
+    });
+    connect(welcomeSize,&QSpinBox::valueChanged,this,[this]{updateWelcome();});
+    connect(choose,&QPushButton::clicked,this,[this]{
+        const auto path=QFileDialog::getOpenFileName(this,trL("welcomeChoose"),welcomePath->text(),trL("welcomeImageFiles")+" (*.png *.jpg *.jpeg *.webp)");
+        if(path.isEmpty())return;
+        if(readWelcomeImage(path,welcomeSize->value()).isNull()){
+            QMessageBox::warning(this,trL("welcome"),trL("welcomeInvalidImage"));return;
+        }
+        welcomePath->setText(path);updateWelcome();
+    });
+    connect(defaultImage,&QPushButton::clicked,this,[this]{welcomePath->clear();updateWelcome();});
+    loadWelcome(s.welcome);
     auto* window=page("window");
     status=new QCheckBox(trL("showStatus"),this);status->setChecked(s.showStatus);window->addRow(status);
     toolbar=new QCheckBox(trL("showToolbar"),this);toolbar->setChecked(s.showToolbar);window->addRow(toolbar);
@@ -90,7 +139,10 @@ Preferences::Preferences(Settings& s,QWidget* parent) : QDialog(parent), setting
         if(profiles.size()<=1)return;
         profiles.remove(editing);fillProfiles(profiles.firstKey());
     });
-    connect(reset,&QPushButton::clicked,this,[this]{ profiles[editing]=Profile();loadProfile(editing); });
+    connect(reset,&QPushButton::clicked,this,[this,tabs,welcome]{
+        if(tabs->currentWidget()==welcome->parentWidget())loadWelcome(WelcomeSettings());
+        else {profiles[editing]=Profile();loadProfile(editing);}
+    });
     connect(colors,&QComboBox::currentIndexChanged,this,[this]{updateButtons();});
     connect(front,&QPushButton::clicked,this,[this]{auto c=QColorDialog::getColor(foreground,this,trL("foreground"));if(c.isValid()){foreground=c;updateColors();}});
     connect(back,&QPushButton::clicked,this,[this]{auto c=QColorDialog::getColor(background,this,trL("background"));if(c.isValid()){background=c;updateColors();}});
@@ -128,9 +180,34 @@ bool Preferences::storeProfile(){
     p.blink=blink->isChecked();p.bold=bold->isChecked();p.bell=bell->isChecked();p.confirmPaste=paste->isChecked();
     p.scrollOnOutput=output->isChecked();p.shell=sh;return true;
 }
+WelcomeSettings Preferences::collectWelcome() const {
+    WelcomeSettings w;
+    w.enabled=welcomeEnabled->isChecked();w.image=welcomeImage->isChecked();
+    w.path=welcomePath->text();w.size=welcomeSize->value();w.fields=0;
+    for(unsigned i=0;i<10;++i)if(welcomeField[i]->isChecked())w.fields|=1u<<i;
+    return w;
+}
+void Preferences::loadWelcome(const WelcomeSettings& w) {
+    welcomePath->setText(w.path);welcomeSize->setValue(w.size);
+    welcomeEnabled->setChecked(w.enabled);welcomeImage->setChecked(w.image);
+    for(unsigned i=0;i<10;++i)welcomeField[i]->setChecked(w.fields&(1u<<i));
+    updateWelcome();
+}
+void Preferences::updateWelcome() {
+    const bool active=welcomeEnabled->isChecked()&&welcomeImage->isChecked();
+    welcomeImage->setEnabled(welcomeEnabled->isChecked());
+    welcomeFieldsBox->setEnabled(welcomeEnabled->isChecked());
+    welcomeChooseButton->setEnabled(active);welcomeDefaultButton->setEnabled(active);
+    welcomePath->setEnabled(active);welcomeSize->setEnabled(active);welcomePreview->setEnabled(active);
+    QImage img=readWelcomeImage(welcomePath->text(),welcomeSize->value());
+    const bool missing=img.isNull();
+    if(missing)img=readWelcomeImage({},welcomeSize->value());
+    welcomePreview->setPixmap(active?QPixmap::fromImage(img.scaled(70,70,Qt::KeepAspectRatio,Qt::SmoothTransformation)):QPixmap());
+    welcomePreview->setToolTip(missing?trL("welcomeInvalidImage"):QString());
+}
 void Preferences::accept(){
     if(!storeProfile())return;
     settings.profiles=profiles;settings.current=editing;settings.showStatus=status->isChecked();
-    settings.showToolbar=toolbar->isChecked();settings.confirmClose=confirmClose->isChecked();settings.save();
+    settings.showToolbar=toolbar->isChecked();settings.confirmClose=confirmClose->isChecked();settings.welcome=collectWelcome();settings.save();
     QDialog::accept();
 }
